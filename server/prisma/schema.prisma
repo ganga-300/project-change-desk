@@ -143,6 +143,7 @@ model Comparison {
   promptTokens     Int?
   completionTokens Int?
   createdAt        DateTime         @default(now())
+  startedAt        DateTime?
   completedAt      DateTime?
 
   org           Organization    @relation(fields: [orgId], references: [id])

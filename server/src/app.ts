@@ -2,12 +2,16 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { corsOrigins } from './config/env';
+import { buildContainer, type ContainerOverrides } from './container';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { authRoutes } from './modules/auth/auth.routes';
+import { comparisonRoutes } from './modules/comparisons/comparison.routes';
+import { documentRoutes } from './modules/documents/document.routes';
 import { projectRoutes } from './modules/projects/project.routes';
 
-/** Builds the Express app without starting a listener, so tests can mount it directly. */
-export function createApp() {
+/** Builds the Express app without starting a listener, so tests can mount it with overrides. */
+export function createApp(overrides: ContainerOverrides = {}) {
+  const c = buildContainer(overrides);
   const app = express();
 
   app.disable('x-powered-by');
@@ -20,8 +24,10 @@ export function createApp() {
     res.json({ status: 'ok' });
   });
 
-  app.use('/api/auth', authRoutes());
-  app.use('/api/projects', projectRoutes());
+  app.use('/api/auth', authRoutes(c.authService));
+  app.use('/api/projects/:projectId/versions', documentRoutes(c.documentService));
+  app.use('/api/projects', projectRoutes(c.projectService));
+  app.use('/api/comparisons', comparisonRoutes(c.comparisonService));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

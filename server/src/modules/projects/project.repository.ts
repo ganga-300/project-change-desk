@@ -38,6 +38,20 @@ export class ProjectRepository {
       include: {
         currentVersion: { select: versionSummarySelect },
         versions: { select: versionSummarySelect, orderBy: { versionNumber: 'desc' } },
+        comparisons: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            status: true,
+            attempts: true,
+            lastError: true,
+            createdAt: true,
+            completedAt: true,
+            baseVersion: { select: { versionNumber: true } },
+            targetVersion: { select: { versionNumber: true } },
+            _count: { select: { changes: true } },
+          },
+        },
       },
     });
   }

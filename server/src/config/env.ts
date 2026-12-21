@@ -17,7 +17,9 @@ const envSchema = z.object({
   // still boots without it; comparisons then fail with a clear, retryable error.
   AI_BASE_URL: z.string().url().optional(),
   AI_API_KEY: z.string().optional(),
-  AI_MODEL: z.string().default('llama-3.3-70b-versatile'),
+  AI_MODEL: z.string().default('openai/gpt-oss-120b'),
+  // Only for reasoning models (e.g. gpt-oss): low keeps latency and token cost down. Leave unset for gpt-4o-mini.
+  AI_REASONING_EFFORT: z.enum(['low', 'medium', 'high']).optional(),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(2 * 1024 * 1024),
 });
