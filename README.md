@@ -354,25 +354,6 @@ Beta itself is onboarded this way in the seed: same code, different `config` (gr
 
 ---
 
-## 13. Demo walkthrough
-
-Follows the brief's 30-minute live sequence. Before the demo: `npm run db:reset -w server` (or reseed production), and wake the Render service by opening `/api/health`.
-
-1. **Architecture (5 min).** Section 3 diagram; Controller → Service → Repository; `orgId` on every table and in every repository method; patterns in section 5.
-2. **Main workflow (10 min).**
-   - Sign in as **Alpha Designer** → Projects → Cedar Heights → upload `sample-data/alpha-project-a-v1.txt` (baseline, no AI call).
-   - Upload `sample-data/alpha-project-a-v2.txt` → the AI comparison opens: facade limestone → terracotta, clubhouse 1,200 → 1,350 sqm, gallery opening 15 → 22 March 2027, each with evidence highlighted in both documents.
-   - Show Version history (V2 *In review*, V1 still current).
-   - Sign out, sign in as **Alpha Reviewer** → Review queue → Review → try *Reject* without a comment (blocked by Alpha's policy) → approve facade and gallery, reject clubhouse with a comment → V2 becomes *Approved* and current.
-   - Sign in as **Alpha Marketing** → Alerts (department alerts) → Approved changes (rejected change absent; filter by department).
-3. **Security (5 min).**
-   - Copy an Alpha comparison or project URL, sign in as **Beta Reviewer**, open it → *not found*. API equivalent: `curl -H "Authorization: Bearer <beta token>" <api>/api/projects/<alpha project id>` → 404.
-   - Non-reviewer approval: as Alpha Marketing, `POST /api/changes/<id>/decision` → 403 *Your role (marketing) cannot perform this action*. The automated tests cover the same cases (`npm test`).
-4. **Live change (5 min).** Typical candidates: a status filter on the review queue (add a query parameter in `ReviewRepository.queue`, a `<select>` in `ReviewQueuePage`), or a validation rule (for example a minimum comment length in `approvalStrategies.ts`, with a unit test next to the existing ones).
-5. **Deployment, failure handling, scale (5 min).** Section 11; AI failure → `FAILED` + retry (demonstrable by setting `AI_TIMEOUT_MS=1` locally); onboarding (section 12).
-
----
-
 ## 14. Assumptions, limitations and incomplete features
 
 **Assumptions**
@@ -407,7 +388,6 @@ Follows the brief's 30-minute live sequence. Before the demo: `npm run db:reset 
 
 - **Development:** this project was built with the help of an AI coding assistant (Claude Code, Anthropic) for scaffolding, implementation, tests and documentation, under my direction and review. I can explain and modify every part of it.
 - **Runtime:** document comparison uses an LLM through the OpenAI SDK. This build uses Groq's free tier (`openai/gpt-oss-120b`) because no OpenAI key was available; see section 7.
-- No real client data was used; all documents and accounts are synthetic, from the brief.
 
 ---
 
