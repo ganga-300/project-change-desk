@@ -7,7 +7,8 @@ Return ONLY a JSON object with this exact shape:
 Rules:
 - Report only facts that differ between PREVIOUS and CURRENT. Do not report unchanged facts. Never invent values.
 - oldEvidence must be an exact, verbatim quote copied from PREVIOUS; newEvidence an exact, verbatim quote from CURRENT. Use null only when the fact is absent from that version (added or removed).
-- departments: who is affected. DESIGN = architecture/materials/areas; MARKETING = brochures, visuals, campaigns, launch messaging; SALES = pricing, inventory, sales events, customer commitments.
+- field: a short human-readable label in sentence case, as a person would write it (e.g. "Entrance facade", "Clubhouse area"), never camelCase or snake_case.
+- departments: EVERY team that must act on the change, not only the team that made it. DESIGN = architecture/materials/areas; MARKETING = brochures, renders, visuals, campaigns, launch messaging; SALES = pricing, inventory, sales events, customer commitments, sales decks. A change to anything buyers see or are told (materials, facade, areas, amenities, dates, prices) also affects MARKETING and SALES, because their brochures, decks and customer commitments must be updated.
 - suggestedAction: one short, concrete next step for the affected teams (max 25 words).
 - certainty: "EXPLICIT" when the change and its impact follow directly from the text; "INFERRED" when you are inferring the impact or interpreting ambiguous wording. Explain inferences in rationale, otherwise rationale is null.
 - If nothing changed, return {"changes":[]}.`;
