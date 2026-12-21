@@ -1,0 +1,229 @@
+// Project Change Desk data model.
+// Every tenant-owned table carries orgId so every query can be scoped to the caller's organisation.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  DESIGNER
+  REVIEWER
+  MARKETING
+}
+
+enum Department {
+  DESIGN
+  MARKETING
+  SALES
+}
+
+enum VersionStatus {
+  BASELINE // first version of a project; nothing to compare against
+  PENDING_REVIEW // uploaded, waiting for AI comparison and/or reviewer decisions
+  APPROVED // reviewed; at least one change approved; now the project's current version
+  REJECTED // reviewed; every change rejected; never becomes current
+}
+
+enum ComparisonStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED // AI error or timeout; kept so it can be retried
+}
+
+enum ChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum Certainty {
+  EXPLICIT // directly stated in both documents
+  INFERRED // impact or value inferred by the AI; must be shown as uncertain
+}
+
+enum Decision {
+  APPROVED
+  REJECTED
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  // Branding and approval settings. Validated by OrgConfigFactory; see src/modules/organizations.
+  config    Json
+  createdAt DateTime @default(now())
+
+  users         User[]
+  projects      Project[]
+  versions      DocumentVersion[]
+  comparisons   Comparison[]
+  changes       ChangeItem[]
+  decisions     ReviewDecision[]
+  notifications Notification[]
+}
+
+model User {
+  id           String      @id @default(cuid())
+  orgId        String
+  email        String      @unique
+  name         String
+  passwordHash String
+  role         Role
+  department   Department?
+  createdAt    DateTime    @default(now())
+
+  org               Organization       @relation(fields: [orgId], references: [id])
+  uploads           DocumentVersion[]
+  decisions         ReviewDecision[]
+  notificationReads NotificationRead[]
+
+  @@index([orgId])
+}
+
+model Project {
+  id               String   @id @default(cuid())
+  orgId            String
+  code             String // e.g. "Project A"
+  name             String // e.g. "Cedar Heights"
+  currentVersionId String?  @unique
+  createdAt        DateTime @default(now())
+
+  org            Organization      @relation(fields: [orgId], references: [id])
+  currentVersion DocumentVersion?  @relation("CurrentVersion", fields: [currentVersionId], references: [id])
+  versions       DocumentVersion[] @relation("ProjectVersions")
+  comparisons    Comparison[]
+  changes        ChangeItem[]
+
+  @@unique([orgId, code])
+  @@index([orgId])
+}
+
+model DocumentVersion {
+  id            String        @id @default(cuid())
+  orgId         String
+  projectId     String
+  versionNumber Int
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  originalFile  Bytes // exact uploaded bytes, never modified
+  content       String // extracted plain text used for comparison
+  status        VersionStatus
+  uploadedById  String? // null only for seed imports
+  uploadedAt    DateTime      @default(now())
+
+  org        Organization @relation(fields: [orgId], references: [id])
+  project    Project      @relation("ProjectVersions", fields: [projectId], references: [id])
+  uploadedBy User?        @relation(fields: [uploadedById], references: [id])
+  currentOf  Project?     @relation("CurrentVersion")
+  asBase     Comparison[] @relation("BaseVersion")
+  asTarget   Comparison?  @relation("TargetVersion")
+
+  @@unique([projectId, versionNumber])
+  @@index([orgId, projectId])
+}
+
+model Comparison {
+  id               String           @id @default(cuid())
+  orgId            String
+  projectId        String
+  baseVersionId    String
+  targetVersionId  String           @unique
+  status           ComparisonStatus @default(PENDING)
+  attempts         Int              @default(0)
+  lastError        String?
+  model            String?
+  promptTokens     Int?
+  completionTokens Int?
+  createdAt        DateTime         @default(now())
+  completedAt      DateTime?
+
+  org           Organization    @relation(fields: [orgId], references: [id])
+  project       Project         @relation(fields: [projectId], references: [id])
+  baseVersion   DocumentVersion @relation("BaseVersion", fields: [baseVersionId], references: [id])
+  targetVersion DocumentVersion @relation("TargetVersion", fields: [targetVersionId], references: [id])
+  changes       ChangeItem[]
+
+  @@index([orgId, projectId])
+}
+
+model ChangeItem {
+  id               String       @id @default(cuid())
+  orgId            String
+  projectId        String
+  comparisonId     String
+  field            String // e.g. "Entrance facade"
+  oldValue         String?
+  newValue         String?
+  oldEvidence      String? // quote from the previous version
+  newEvidence      String? // quote from the new version
+  evidenceVerified Boolean // server-checked: both quotes really appear in the documents
+  departments      Department[]
+  suggestedAction  String
+  certainty        Certainty
+  rationale        String? // why the impact was inferred, when certainty = INFERRED
+  status           ChangeStatus @default(PENDING)
+  decidedAt        DateTime?
+  createdAt        DateTime     @default(now())
+
+  org           Organization     @relation(fields: [orgId], references: [id])
+  project       Project          @relation(fields: [projectId], references: [id])
+  comparison    Comparison       @relation(fields: [comparisonId], references: [id])
+  decisions     ReviewDecision[]
+  notifications Notification[]
+
+  @@index([orgId, status])
+  @@index([comparisonId])
+}
+
+// Append-only decision history.
+model ReviewDecision {
+  id           String   @id @default(cuid())
+  orgId        String
+  changeItemId String
+  reviewerId   String
+  decision     Decision
+  comment      String?
+  createdAt    DateTime @default(now())
+
+  org        Organization @relation(fields: [orgId], references: [id])
+  changeItem ChangeItem   @relation(fields: [changeItemId], references: [id])
+  reviewer   User         @relation(fields: [reviewerId], references: [id])
+
+  @@index([orgId, changeItemId])
+}
+
+// One alert per affected department; users see alerts for their own department.
+model Notification {
+  id           String     @id @default(cuid())
+  orgId        String
+  department   Department
+  changeItemId String
+  title        String
+  body         String
+  createdAt    DateTime   @default(now())
+
+  org        Organization       @relation(fields: [orgId], references: [id])
+  changeItem ChangeItem         @relation(fields: [changeItemId], references: [id])
+  reads      NotificationRead[]
+
+  @@index([orgId, department])
+}
+
+model NotificationRead {
+  notificationId String
+  userId         String
+  readAt         DateTime @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@id([notificationId, userId])
+}
