@@ -1,0 +1,33 @@
+# Render Blueprint for the API (free web service).
+# Secrets marked `sync: false` are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: project-change-desk-api
+    runtime: node
+    plan: free
+    region: ohio # closest Render region to the Neon database (AWS us-east-2)
+    buildCommand: npm ci --include=dev && npm run build -w server
+    # Applies pending migrations (over DIRECT_URL) before starting the API.
+    startCommand: npm run start:prod -w server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: AI_MODEL
+        value: openai/gpt-oss-120b
+      - key: AI_REASONING_EFFORT
+        value: low
+      - key: AI_API_KEY
+        sync: false

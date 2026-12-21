@@ -14,7 +14,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate",
-    "org:onboard": "tsx prisma/onboard-org.ts"
+    "org:onboard": "tsx prisma/onboard-org.ts",
+    "start:prod": "prisma migrate deploy && node dist/server.js"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -45,5 +46,8 @@
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
