@@ -17,6 +17,7 @@ interface NavItem {
 export function AppShell() {
   const { session, logout, can } = useAuth();
   const location = useLocation();
+  const signOut = logout;
   const [pendingReviews, setPendingReviews] = useState(0);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
 
@@ -91,7 +92,7 @@ export function AppShell() {
           <div className="hidden border-t border-line px-4 py-3 md:block">
             <p className="truncate text-[13px] font-medium">{user.name}</p>
             <p className="truncate text-[12px] text-muted">{roleLabel[user.role]}</p>
-            <button onClick={logout} className="mt-2 text-[12px] text-muted underline-offset-2 hover:text-ink hover:underline">
+            <button onClick={signOut} className="mt-2 text-[12px] text-muted underline-offset-2 hover:text-ink hover:underline">
               Sign out
             </button>
           </div>
@@ -105,7 +106,7 @@ export function AppShell() {
             <span>
               {user.name}, {roleLabel[user.role]}
             </span>
-            <button onClick={logout} className="underline-offset-2 hover:underline">
+            <button onClick={signOut} className="underline-offset-2 hover:underline">
               Sign out
             </button>
           </div>

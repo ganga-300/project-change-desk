@@ -5,6 +5,8 @@ import type { Permission, Session } from '../lib/types';
 interface AuthState {
   session: Session | null;
   loading: boolean;
+  /** True after the user clicked Sign out: the login page then ignores the last visited page. */
+  signedOut: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   /** UI convenience only: the API enforces every permission independently. */
@@ -23,9 +25,11 @@ function applyBranding(session: Session | null) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(() => Boolean(tokenStore.get()));
+  const [signedOut, setSignedOut] = useState(false);
 
   const logout = useCallback(() => {
     tokenStore.clear();
+    setSignedOut(true);
     setSession(null);
   }, []);
 
@@ -48,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const res = await api<{ token: string; session: Session }>('/auth/login', { method: 'POST', json: { email, password } });
     tokenStore.set(res.token);
+    setSignedOut(false);
     setSession(res.session);
   }, []);
 
@@ -55,11 +60,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       session,
       loading,
+      signedOut,
       login,
       logout,
       can: (p) => Boolean(session?.user.permissions.includes(p)),
     }),
-    [session, loading, login, logout],
+    [session, loading, signedOut, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

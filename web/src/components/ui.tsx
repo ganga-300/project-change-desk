@@ -114,7 +114,7 @@ export function ErrorBlock({ error, onRetry }: { error: ApiError | Error; onRetr
           <p className="mt-0.5 text-[13px] text-muted">It may not exist, or it belongs to another organisation.</p>
         )}
       </div>
-      {onRetry && (
+      {onRetry && !('status' in error && (error.status === 403 || error.status === 404)) && (
         <Button onClick={onRetry} variant="secondary">
           Try again
         </Button>

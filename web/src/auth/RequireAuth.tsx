@@ -4,7 +4,7 @@ import { Spinner } from '../components/ui';
 import { useAuth } from './AuthContext';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { session, loading } = useAuth();
+  const { session, loading, signedOut } = useAuth();
   const location = useLocation();
   if (loading) {
     return (
@@ -13,6 +13,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // Remember the page only when the session expired, not after an explicit sign-out.
+  if (!session) return <Navigate to="/login" replace state={signedOut ? null : { from: location.pathname }} />;
   return <>{children}</>;
 }
