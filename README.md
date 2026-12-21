@@ -120,10 +120,9 @@ Security is part of the design, not a layer on top. The full policy and how to r
 8. [Tests](#8-tests)
 9. [Deployment](#9-deployment)
 10. [Onboarding another organisation](#10-onboarding-another-organisation)
-11. [Live demo walkthrough](#11-live-demo-walkthrough)
-12. [Assumptions and limitations](#12-assumptions-and-limitations)
-13. [AI usage disclosure](#13-ai-usage-disclosure)
-14. [Third-party dependencies](#14-third-party-dependencies)
+11. [Assumptions and limitations](#11-assumptions-and-limitations)
+12. [AI usage disclosure](#12-ai-usage-disclosure)
+13. [Third-party dependencies](#13-third-party-dependencies)
 
 ### 1. Requirements coverage
 
@@ -373,17 +372,7 @@ ONBOARD_USER_PASSWORD='<initial password>' npm run org:onboard -- \
 
 **Scaling to 100 organisations** works the same way: organisations are rows, all queries are indexed by `orgId`, and a new approval policy is one strategy class. At larger scale: an admin UI for onboarding, PostgreSQL row-level security as a second isolation layer, and a job queue for AI comparisons.
 
-### 11. Live demo walkthrough
-
-Before the demo: reset the data (`npm run db:reset -w server`) and open `/api/health` to wake the API.
-
-1. **Architecture (5 min):** the diagram above, the layers, `orgId` everywhere, the patterns.
-2. **Main workflow (10 min):** Alpha Designer uploads V1 then V2; the comparison shows the three changes with evidence. Alpha Reviewer tries to reject without a comment (blocked by Alpha's policy), approves facade and gallery, rejects clubhouse with a comment; V2 becomes current. Alpha Marketing sees the alerts and the feed without the rejected change.
-3. **Security (5 min):** Beta Reviewer opens an Alpha URL and gets "not found". Alpha Marketing calling `POST /api/changes/<id>/decision` gets 403. The same cases run in `npm test`.
-4. **Live change (5 min):** for example a status filter on the review queue, or a minimum comment length in `approvalStrategies.ts` with a unit test.
-5. **Deployment, failure handling and scale (5 min):** section 9; AI failure and retry (set `AI_TIMEOUT_MS=1` locally); onboarding.
-
-### 12. Assumptions and limitations
+### 11. Assumptions and limitations
 
 **Assumptions**
 - Review is per change. A revision becomes current once all its changes are decided and at least one is approved.
@@ -406,13 +395,12 @@ Before the demo: reset the data (`npm run db:reset -w server`) and open `/api/he
 
 **Time spent:** _to be filled in by the candidate._
 
-### 13. AI usage disclosure
+### 12. AI usage disclosure
 
 - **Development:** built with the help of an AI coding assistant (Claude Code, Anthropic) for scaffolding, implementation, tests and documentation, under my direction and review. I can explain and modify every part of it.
 - **Runtime:** document comparison uses an LLM through the OpenAI SDK, on Groq's free tier (`openai/gpt-oss-120b`), because no OpenAI key was available.
-- No real client data was used.
 
-### 14. Third-party dependencies
+### 13. Third-party dependencies
 
 **Server:** `express` 5, `cors`, `helmet`, `express-rate-limit`, `dotenv`, `zod` 4, `@prisma/client` and `prisma` 6, `bcryptjs`, `jsonwebtoken`, `multer` 2, `openai`, `pdf-parse` 2. Development: `typescript`, `tsx`, `vitest`, `supertest`, `@types/*`.
 
