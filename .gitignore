@@ -13,3 +13,6 @@ coverage/
 uploads/
 .vercel
 *.tsbuildinfo
+
+# Local editor / agent tooling
+.claude/
