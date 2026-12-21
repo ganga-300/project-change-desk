@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Field, TextInput } from '../components/ui';
 import { ApiError } from '../lib/api';
@@ -21,7 +21,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const from = (location.state as { from?: string } | null)?.from ?? '/projects';
+  const from = (location.state as { from?: string } | null)?.from ?? '/dashboard';
   if (session) return <Navigate to={from} replace />;
 
   async function onSubmit(e: FormEvent) {
@@ -43,7 +43,12 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center px-4 py-10">
+    <div className="flex min-h-full flex-col items-center justify-center gap-4 px-4 py-10">
+      <div className="w-full max-w-[880px]">
+        <Link to="/" className="text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline">
+          Back to product overview
+        </Link>
+      </div>
       <div className="grid w-full max-w-[880px] overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface md:grid-cols-[1fr_1.1fr]">
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4 p-7 md:p-9">
           <div>

@@ -110,7 +110,7 @@ project-change-desk/
       ├─ auth/                  session context, route guard
       ├─ layout/                app shell (branding, navigation, counts)
       ├─ components/            design-system components, change and evidence views
-      ├─ pages/                 login, projects, project, comparison, review queue, feed, alerts
+      ├─ pages/                 landing (public), login, dashboard, projects, project, comparison, review queue, feed, alerts
       └─ lib/                   API client, types, formatting
 ```
 
@@ -396,6 +396,7 @@ Follows the brief's 30-minute live sequence. Before the demo: `npm run db:reset 
 - External email/WhatsApp notifications (not required by the brief).
 - Admin UI for onboarding organisations (CLI script instead).
 - Password reset and user management.
+- Self sign-up, by design: accounts are provisioned per organisation (seed or `org:onboard`), so users cannot choose their own tenant or role.
 
 **Before an enterprise release:** SSO, refresh tokens with revocation, audit log export, PostgreSQL row-level security, background job queue for AI with per-organisation quotas, monitoring and alerting (structured logs, error tracking), object storage with virus scanning, automated E2E tests in CI.
 

@@ -42,6 +42,7 @@ export function AppShell() {
 
   const { user, organization } = session;
   const nav: NavItem[] = [
+    { to: '/dashboard', label: 'Overview', permission: 'project:read' },
     { to: '/projects', label: 'Projects', permission: 'project:read' },
     { to: '/reviews', label: 'Review queue', permission: 'review:read', count: pendingReviews },
     { to: '/feed', label: 'Approved changes', permission: 'feed:read' },
