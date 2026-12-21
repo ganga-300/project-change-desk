@@ -7,7 +7,10 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { authRoutes } from './modules/auth/auth.routes';
 import { comparisonRoutes } from './modules/comparisons/comparison.routes';
 import { documentRoutes } from './modules/documents/document.routes';
+import { feedRoutes } from './modules/feed/feed.routes';
+import { notificationRoutes } from './modules/notifications/notification.routes';
 import { projectRoutes } from './modules/projects/project.routes';
+import { reviewRoutes } from './modules/reviews/review.routes';
 
 /** Builds the Express app without starting a listener, so tests can mount it with overrides. */
 export function createApp(overrides: ContainerOverrides = {}) {
@@ -28,6 +31,9 @@ export function createApp(overrides: ContainerOverrides = {}) {
   app.use('/api/projects/:projectId/versions', documentRoutes(c.documentService));
   app.use('/api/projects', projectRoutes(c.projectService));
   app.use('/api/comparisons', comparisonRoutes(c.comparisonService));
+  app.use('/api', reviewRoutes(c.reviewService));
+  app.use('/api/feed', feedRoutes(c.feedRepository));
+  app.use('/api/notifications', notificationRoutes(c.notificationService));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

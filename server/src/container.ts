@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { env } from './config/env';
+import { EventBus } from './lib/eventBus';
 import { prisma } from './lib/prisma';
 import type { ChangeDetectionProvider } from './modules/ai/changeDetection';
 import { OpenAiChangeDetectionAdapter } from './modules/ai/openAiAdapter';
@@ -9,8 +10,14 @@ import { ComparisonRepository } from './modules/comparisons/comparison.repositor
 import { ComparisonService } from './modules/comparisons/comparison.service';
 import { DocumentRepository } from './modules/documents/document.repository';
 import { DocumentService } from './modules/documents/document.service';
+import { FeedRepository } from './modules/feed/feed.repository';
+import { NotificationRepository } from './modules/notifications/notification.repository';
+import { NotificationService } from './modules/notifications/notification.service';
+import { registerNotificationSubscriber } from './modules/notifications/notification.subscriber';
 import { ProjectRepository } from './modules/projects/project.repository';
 import { ProjectService } from './modules/projects/project.service';
+import { ReviewRepository } from './modules/reviews/review.repository';
+import { ReviewService } from './modules/reviews/review.service';
 
 export interface ContainerOverrides {
   db?: PrismaClient;
@@ -39,11 +46,20 @@ export function buildContainer(overrides: ContainerOverrides = {}) {
     env.AI_TIMEOUT_MS * 3, // a PROCESSING run older than this is considered stuck and may be retried
   );
 
+  // Observer wiring: approvals publish events; the notification subscriber listens.
+  const events = new EventBus();
+  const notificationRepository = new NotificationRepository(db);
+  registerNotificationSubscriber(events, notificationRepository);
+
   return {
+    events,
     authService: new AuthService(new AuthRepository(db)),
     projectService: new ProjectService(new ProjectRepository(db)),
     comparisonService,
     documentService: new DocumentService(new DocumentRepository(db), comparisonService),
+    reviewService: new ReviewService(new ReviewRepository(db), events),
+    notificationService: new NotificationService(notificationRepository),
+    feedRepository: new FeedRepository(db),
   };
 }
 
