@@ -6,8 +6,8 @@ Two independent organisations, **Alpha** and **Beta**, run on one codebase. Orga
 
 | | |
 |---|---|
-| Live app | _Added after deployment (Phase 9)_ |
-| API | _Added after deployment (Phase 9)_ |
+| Live app | https://web-green-alpha.vercel.app |
+| API | https://project-change-desk-84uy.onrender.com (health: `/api/health`) |
 | Repository | https://github.com/ganga-300/project-change-desk |
 
 ---
