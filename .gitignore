@@ -16,3 +16,6 @@ uploads/
 
 # Local editor / agent tooling
 .claude/
+
+# Local submission files (attached to email, not part of the repo)
+submission/
