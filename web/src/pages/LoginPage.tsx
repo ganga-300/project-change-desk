@@ -3,13 +3,14 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Field, TextInput } from '../components/ui';
 import { ApiError } from '../lib/api';
+import { ElevationDrawing } from './landing/ElevationDrawing';
 
 // Synthetic accounts from the assignment brief. Passwords are shared separately, never shown here.
 const DEMO_ACCOUNTS = [
-  { email: 'designer@alpha.example', name: 'Alpha Designer', org: 'Alpha', role: 'Uploads revisions' },
-  { email: 'reviewer@alpha.example', name: 'Alpha Reviewer', org: 'Alpha', role: 'Approves or rejects changes' },
-  { email: 'marketing@alpha.example', name: 'Alpha Marketing', org: 'Alpha', role: 'Sees approved changes and alerts' },
-  { email: 'reviewer@beta.example', name: 'Beta Reviewer', org: 'Beta', role: 'Approves or rejects changes' },
+  { email: 'designer@alpha.example', role: 'Designer', org: 'Alpha' },
+  { email: 'reviewer@alpha.example', role: 'Reviewer', org: 'Alpha' },
+  { email: 'marketing@alpha.example', role: 'Marketing', org: 'Alpha' },
+  { email: 'reviewer@beta.example', role: 'Reviewer', org: 'Beta' },
 ];
 
 export function LoginPage() {
@@ -43,61 +44,91 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-4 px-4 py-10">
-      <div className="w-full max-w-[880px]">
-        <Link to="/" className="text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline">
-          Back to product overview
+    <div className="grid min-h-screen bg-surface lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      {/* Brand panel: the same blueprint sheet as the product overview. */}
+      <aside className="landing blueprint relative hidden flex-col justify-between overflow-hidden p-10 text-[var(--bp-ink)] lg:flex xl:p-14">
+        <Link to="/" className="flex items-center gap-2.5 text-[15px] font-semibold text-white">
+          <Mark />
+          Project Change Desk
         </Link>
-      </div>
-      <div className="grid w-full max-w-[880px] overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface md:grid-cols-[1fr_1.1fr]">
-        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4 p-7 md:p-9">
-          <div>
-            <h1 className="text-[22px]">Project Change Desk</h1>
-            <p className="mt-1 text-[13px] text-muted">Sign in to review project brief revisions for your organisation.</p>
-          </div>
-          <Field label="Email">
-            <TextInput type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
-          </Field>
-          <Field label="Password">
-            <TextInput type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-          {error && (
-            <p role="alert" className="text-[13px] text-rejected">
-              {error}
-            </p>
-          )}
-          <Button type="submit" variant="primary" busy={busy} className="h-9">
-            Sign in
-          </Button>
-        </form>
+        <div className="max-w-[460px]">
+          <h2 className="text-[34px] leading-[1.15] font-semibold tracking-[-0.02em] text-white">Brief revisions, reviewed before they reach sales.</h2>
+          <p className="mt-4 text-[15px] leading-relaxed text-[var(--bp-muted)]">
+            Every change comes with quotes from both versions. Marketing and Sales hear about it only after a reviewer approves.
+          </p>
+        </div>
+        <ElevationDrawing className="pointer-events-none -mb-4 w-full max-w-[520px] self-end opacity-90" />
+      </aside>
 
-        <section aria-labelledby="demo-heading" className="border-t border-line bg-paper p-7 md:border-t-0 md:border-l md:p-9">
-          <h2 id="demo-heading" className="text-[14px]">
-            Demo accounts
-          </h2>
-          <p className="mt-1 text-[13px] text-muted">Select an account to fill in its email. The demo password is shared with you separately.</p>
-          <ul className="mt-4 divide-y divide-line-soft rounded-[var(--radius-md)] border border-line bg-surface">
-            {DEMO_ACCOUNTS.map((a) => (
-              <li key={a.email}>
-                <button
-                  type="button"
-                  onClick={() => setEmail(a.email)}
-                  className={`flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left hover:bg-paper ${email === a.email ? 'bg-paper' : ''}`}
-                >
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-medium">{a.name}</span>
-                    <span className="block truncate text-[12px] text-muted">{a.email}</span>
-                  </span>
-                  <span className="shrink-0 text-right text-[12px] text-muted">
-                    <span className="block text-ink">{a.org}</span>
-                    {a.role}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      {/* Sign-in panel */}
+      <main className="flex flex-col px-6 py-8 sm:px-10">
+        <div className="flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2 text-[14px] font-semibold lg:invisible">
+            <Mark dark />
+            Project Change Desk
+          </Link>
+          <Link to="/" className="text-[13px] text-muted underline-offset-4 hover:text-ink hover:underline">
+            Product overview
+          </Link>
+        </div>
+
+        <div className="mx-auto flex w-full max-w-[380px] flex-1 flex-col justify-center py-10">
+          <h1 className="text-[26px] font-semibold tracking-[-0.01em]">Sign in</h1>
+          <p className="mt-1.5 text-[14px] text-muted">Use the account your organisation gave you.</p>
+
+          <form onSubmit={onSubmit} noValidate className="mt-7 flex flex-col gap-4">
+            <Field label="Email">
+              <TextInput type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus className="h-10" />
+            </Field>
+            <Field label="Password">
+              <TextInput type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-10" />
+            </Field>
+            {error && (
+              <p role="alert" className="text-[13px] text-rejected">
+                {error}
+              </p>
+            )}
+            <Button type="submit" variant="primary" busy={busy} className="mt-1 h-10 text-[14px]">
+              Sign in
+            </Button>
+          </form>
+
+          <div className="mt-9 border-t border-line pt-6">
+            <p className="text-[13px] font-medium">Evaluating the demo?</p>
+            <p className="mt-0.5 text-[12.5px] text-muted">Pick a role to fill in its email. The password was shared with you separately.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {DEMO_ACCOUNTS.map((a) => {
+                const active = email === a.email;
+                return (
+                  <button
+                    key={a.email}
+                    type="button"
+                    onClick={() => setEmail(a.email)}
+                    aria-pressed={active}
+                    className={`rounded-[var(--radius-md)] border px-3 py-2 text-left transition-colors ${
+                      active ? 'border-brand bg-paper ring-1 ring-brand' : 'border-line hover:border-faint hover:bg-paper'
+                    }`}
+                  >
+                    <span className="block text-[13px] font-medium">{a.role}</span>
+                    <span className="block text-[12px] text-muted">{a.org}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <p className="text-center text-[12px] text-muted">Fictional organisations and data, for evaluation only.</p>
+      </main>
     </div>
+  );
+}
+
+function Mark({ dark = false }: { dark?: boolean }) {
+  return (
+    <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden className="shrink-0">
+      <rect width="28" height="28" rx="6" fill={dark ? '#0f2c47' : 'rgba(255,255,255,0.08)'} />
+      <path d="M14 7.5 L21.5 20 H6.5 Z" fill="none" stroke="#f2b33d" strokeWidth="2.2" strokeLinejoin="round" />
+    </svg>
   );
 }
