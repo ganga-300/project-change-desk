@@ -8,6 +8,7 @@ import { authRoutes } from './modules/auth/auth.routes';
 import { comparisonRoutes } from './modules/comparisons/comparison.routes';
 import { documentRoutes } from './modules/documents/document.routes';
 import { feedRoutes } from './modules/feed/feed.routes';
+import { materialRoutes } from './modules/materials/material.routes';
 import { notificationRoutes } from './modules/notifications/notification.routes';
 import { projectRoutes } from './modules/projects/project.routes';
 import { reviewRoutes } from './modules/reviews/review.routes';
@@ -34,6 +35,7 @@ export function createApp(overrides: ContainerOverrides = {}) {
   app.use('/api', reviewRoutes(c.reviewService));
   app.use('/api/feed', feedRoutes(c.feedRepository));
   app.use('/api/notifications', notificationRoutes(c.notificationService));
+  app.use('/api/materials', materialRoutes(c.materialService));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

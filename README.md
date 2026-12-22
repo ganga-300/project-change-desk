@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-0f2c47"></a>
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-1f4e79">
   <img alt="Node.js 22" src="https://img.shields.io/badge/node-22-2b6a3e">
-  <img alt="Tests: 32 passing" src="https://img.shields.io/badge/tests-32%20passing-2b6a3e">
+  <img alt="Tests: 45 passing" src="https://img.shields.io/badge/tests-45%20passing-2b6a3e">
   <a href="SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy-f2b33d"></a>
 </p>
 
@@ -69,6 +69,7 @@ A real-estate developer runs several companies (organisations). Their design tea
 | **Evidence-checked AI** | Structured, schema-validated output. Invented quotes are flagged; inferred impacts are labelled. |
 | **Human approval** | Nothing becomes current or reaches the feed without a reviewer's decision. Full decision history. |
 | **Resilient** | Invalid files, missing data and AI timeouts are handled; the upload is kept and the analysis can be retried. |
+| **Outdated-materials tracker** | Marketing lists its brochures, sales decks and web pages with the facts they state. An approved change flags the ones it makes outdated, with a due date. |
 | **Configurable** | New organisations are onboarded with one command; branding and approval policy are data. |
 
 ---
@@ -139,7 +140,7 @@ Security is part of the design, not a layer on top. The full policy and how to r
 | Invalid files, missing data, AI timeouts handled; pending state preserved; retry | `documentParser.ts`, `ComparisonService.run`, `POST /api/comparisons/:id/retry` |
 | Credentials in environment variables | `server/src/config/env.ts`, `.env.example` files |
 | Organisation name, branding and approval configuration; onboard Beta without copying code | `Organization.config`, `OrgConfigFactory`, `npm run org:onboard` |
-| At least one access-control test and one workflow or AI-parsing test | 32 tests, see [Tests](#8-tests) |
+| At least one access-control test and one workflow or AI-parsing test | 45 tests, see [Tests](#8-tests) |
 
 ### 2. Architecture
 
@@ -206,9 +207,11 @@ project-change-desk/
 | GET | `/api/reviews/queue`, `/api/reviews/history` | `review:read` |
 | GET | `/api/feed?projectId=&department=` | `feed:read` |
 | GET, POST | `/api/notifications`, `/:id/read`, `/read-all` | `notification:read` |
+| GET | `/api/materials?projectId=`, `/api/materials/facts?projectId=` | `material:read` |
+| POST, DELETE | `/api/materials`, `/:id/updated` `{flagIds}`, `/:id` | `material:manage` |
 | GET | `/api/health` | public |
 
-Roles (`server/src/lib/permissions.ts`): Designer can upload, run comparisons and read reviews. Reviewer can decide, run comparisons and read reviews. Marketing can read the feed and alerts. All roles can read their own organisation's projects.
+Roles (`server/src/lib/permissions.ts`): Designer can upload, run comparisons and read reviews. Reviewer can decide, run comparisons and read reviews. Marketing can read the feed and alerts, and manages the materials list. All roles can read their own organisation's projects and materials.
 
 ### 3. Database schema
 
@@ -220,6 +223,7 @@ Organization 1─* Project 1─* DocumentVersion
                  Project ─── currentVersion → DocumentVersion (only BASELINE or APPROVED versions)
 Project 1─* Comparison (baseVersion → DocumentVersion, targetVersion → DocumentVersion, unique)
 Comparison 1─* ChangeItem 1─* ReviewDecision (append-only history) *─1 User (reviewer)
+Project 1─* Material 1─* MaterialFlag *─1 ChangeItem
 ChangeItem 1─* Notification (one per affected department) 1─* NotificationRead *─1 User
 ```
 
@@ -233,6 +237,8 @@ ChangeItem 1─* Notification (one per affected department) 1─* NotificationRe
 | `ChangeItem` | `orgId`, `comparisonId`, `field`, `oldValue`, `newValue`, `oldEvidence`, `newEvidence`, `evidenceVerified`, `departments[]`, `suggestedAction`, `certainty`, `rationale`, `status` |
 | `ReviewDecision` | `orgId`, `changeItemId`, `reviewerId`, `decision`, `comment`, `createdAt` |
 | `Notification` | `orgId`, `department`, `changeItemId`, `title`, `body` |
+| `Material` | `orgId`, `projectId`, `name`, `type`, `department`, `url`, `facts[]`, `archivedAt` |
+| `MaterialFlag` | `materialId` and `changeItemId` (unique), `dueAt`, `resolvedAt`, `resolvedById` |
 | `NotificationRead` | `notificationId` and `userId` (composite key), `readAt` |
 
 `orgId` is stored on every tenant-owned table and indexed, so every query filters by tenant directly.
@@ -250,7 +256,7 @@ Patterns are used only where they remove a real coupling.
 | **Adapter** | `modules/ai/openAiAdapter.ts` implements `ChangeDetectionProvider` | Services depend on a provider-neutral interface. Switching OpenAI, Groq or another compatible provider is configuration; tests inject a fake provider. |
 | **Factory** | `OrgConfigFactory.create` in `modules/organizations/orgConfig.ts` | Turns an organisation row into validated branding and an approval strategy, with safe defaults. This is what makes onboarding a data change. |
 | **Strategy** | `modules/organizations/approvalStrategies.ts` | `standard` (comment required to reject) and `strict` (comment required for every decision). `ReviewService` never branches on organisation. |
-| **Observer** | `lib/eventBus.ts`, `modules/notifications/notification.subscriber.ts` | The workflow publishes `change.approved`; alerts subscribe. Email or Slack could subscribe without changing the workflow. |
+| **Observer** | `lib/eventBus.ts`, `modules/notifications/notification.subscriber.ts` | The workflow publishes `change.approved`; alerts and the materials tracker subscribe independently. Email or Slack could subscribe without changing the workflow. |
 | **Middleware** | `middleware/*` | Authentication, permissions, validation and error formatting composed per route. |
 | **Dependency injection** | `container.ts` | Services receive repositories and providers through constructors; `createApp({ aiProvider })` lets tests swap the AI. |
 | **Layering (MVC-style)** | Controller → Service → Repository | Controllers handle HTTP, services hold rules, repositories hold queries. The React app is the view. |
@@ -338,7 +344,7 @@ npm test
 - **Unit tests** (no database or network): AI response parsing and validation, evidence verification, organisation config and both approval strategies, the role permission matrix.
 - **Integration tests** (`server/src/__tests__/api.integration.test.ts`): the real Express app and Prisma against the database in `DATABASE_URL`, with a fake AI provider (no key, no cost). Each run creates two throwaway organisations and deletes them afterwards.
 
-**Last run:** `Test Files 4 passed (4), Tests 32 passed (32)`.
+**Last run:** `Test Files 6 passed (6), Tests 45 passed (45)`.
 
 | Area | Covered |
 |---|---|
@@ -347,6 +353,7 @@ npm test
 | Upload and versions | `.docx`, empty file and fake PDF rejected; V1 becomes the baseline; second upload blocked while one is in review |
 | AI failure and retry | timeout marks the comparison failed and keeps the version in review; Marketing retry 403; retry completes with verified evidence |
 | Workflow | standard and strict approval policies; version current only after the last decision; re-deciding is 409; only approved changes in the feed; department alerts; decision history |
+| Outdated materials | only Marketing manages; other organisations get 404; unsafe links rejected; only materials stating the approved fact are flagged; rejected changes flag nothing; a change approved meanwhile stays open |
 | AI parsing | valid and fenced JSON accepted; malformed JSON, missing fields and unknown departments rejected; non-changes dropped |
 
 ### 9. Deployment
@@ -383,7 +390,8 @@ ONBOARD_USER_PASSWORD='<initial password>' npm run org:onboard -- \
 
 **Limitations**
 - The AI runs inside the upload request (typically 5 to 20 seconds); a job queue would be better at scale.
-- Alerts are created after the approval commits; a transactional outbox would guarantee delivery.
+- Materials are matched to changes by fact name, ignoring case and small wording differences. A fact renamed completely in the brief is not matched. A material added after a change was approved is assumed to be up to date.
+- Alerts and material flags are created after the approval commits; a transactional outbox would guarantee delivery.
 - Files are stored in PostgreSQL; object storage would be used for large files. Scanned PDFs are rejected (no OCR).
 - JWTs cannot be revoked before expiry (a deleted user is still rejected, because each request reloads the user).
 - No end-to-end browser test suite; the browser flow was verified manually.

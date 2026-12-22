@@ -7,6 +7,7 @@ import { ComparisonPage } from './pages/ComparisonPage';
 import { FeedPage } from './pages/FeedPage';
 import { LandingPage } from './pages/landing/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { MaterialsPage } from './pages/MaterialsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProjectsPage } from './pages/ProjectsPage';
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="/comparisons/:comparisonId" element={<ComparisonPage />} />
         <Route path="/reviews" element={<ReviewQueuePage />} />
         <Route path="/feed" element={<FeedPage />} />
+        <Route path="/materials" element={<MaterialsPage />} />
         <Route path="/alerts" element={<AlertsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

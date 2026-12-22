@@ -92,6 +92,8 @@ export async function deleteTestOrgs(orgIds: string[]) {
   const where = { orgId: { in: orgIds } };
   await prisma.notificationRead.deleteMany({ where: { notification: where } });
   await prisma.notification.deleteMany({ where });
+  await prisma.materialFlag.deleteMany({ where });
+  await prisma.material.deleteMany({ where });
   await prisma.reviewDecision.deleteMany({ where });
   await prisma.changeItem.deleteMany({ where });
   await prisma.comparison.deleteMany({ where });

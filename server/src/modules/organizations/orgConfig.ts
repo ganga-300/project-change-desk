@@ -15,6 +15,9 @@ export const orgConfigSchema = z.object({
       strategy: z.enum(Object.keys(approvalStrategies) as [string, ...string[]]).default('standard'),
     })
     .default({ strategy: 'standard' }),
+  materials: z
+    .object({ updateDueDays: z.number().int().min(1).max(90).default(3) })
+    .default({ updateDueDays: 3 }),
 });
 
 export type OrgConfigData = z.infer<typeof orgConfigSchema>;
@@ -25,6 +28,8 @@ export interface OrgSettings {
   name: string;
   branding: { displayName: string; shortName: string; primaryColor: string };
   approval: ApprovalStrategy;
+  /** Days a team has to update a material after an approved change makes it outdated. */
+  materialUpdateDays: number;
 }
 
 /**
@@ -51,6 +56,7 @@ export class OrgConfigFactory {
         primaryColor: config.branding.primaryColor,
       },
       approval: approvalStrategies[config.approval.strategy](),
+      materialUpdateDays: config.materials.updateDueDays,
     };
   }
 

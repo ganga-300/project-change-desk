@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { cx } from '../components/ui';
 import { api } from '../lib/api';
 import { roleLabel } from '../lib/format';
-import type { Permission } from '../lib/types';
+import type { MaterialItem, Permission } from '../lib/types';
 import { ShellContext } from './ShellContext';
 
 interface NavItem {
@@ -20,6 +20,7 @@ export function AppShell() {
   const signOut = logout;
   const [pendingReviews, setPendingReviews] = useState(0);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
+  const [outdatedMaterials, setOutdatedMaterials] = useState(0);
 
   const refreshCounts = useCallback(() => {
     if (can('review:read')) {
@@ -27,6 +28,11 @@ export function AppShell() {
     }
     if (can('notification:read')) {
       api<{ unreadCount: number }>('/notifications').then((n) => setUnreadAlerts(n.unreadCount)).catch(() => undefined);
+    }
+    if (can('material:read')) {
+      api<MaterialItem[]>('/materials')
+        .then((m) => setOutdatedMaterials(m.filter((x) => x.openFlags.length > 0).length))
+        .catch(() => undefined);
     }
   }, [can]);
 
@@ -46,6 +52,7 @@ export function AppShell() {
     { to: '/projects', label: 'Projects', permission: 'project:read' },
     { to: '/reviews', label: 'Review queue', permission: 'review:read', count: pendingReviews },
     { to: '/feed', label: 'Approved changes', permission: 'feed:read' },
+    { to: '/materials', label: 'Materials', permission: 'material:read', count: outdatedMaterials },
     { to: '/alerts', label: 'Alerts', permission: 'notification:read', count: unreadAlerts },
   ];
 

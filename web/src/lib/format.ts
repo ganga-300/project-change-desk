@@ -1,4 +1,4 @@
-import type { ChangeStatus, ComparisonStatus, Department, Role, VersionStatus } from './types';
+import type { ChangeStatus, ComparisonStatus, Department, MaterialType, Role, VersionStatus } from './types';
 
 const dateTime = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const dateOnly = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -26,3 +26,10 @@ export const comparisonStatusLabel: Record<ComparisonStatus, string> = {
   FAILED: 'Analysis failed',
 };
 export const changeStatusLabel: Record<ChangeStatus, string> = { PENDING: 'Awaiting decision', APPROVED: 'Approved', REJECTED: 'Rejected' };
+export const materialTypeLabel: Record<MaterialType, string> = {
+  BROCHURE: 'Brochure',
+  SALES_DECK: 'Sales deck',
+  WEB_PAGE: 'Web page',
+  RENDER: 'Render',
+  OTHER: 'Other',
+};

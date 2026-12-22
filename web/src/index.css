@@ -88,6 +88,19 @@
   .data-table tbody tr.is-link:hover td {
     background: #fafbfa;
   }
+  /* Links that act as a primary button. */
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    background: var(--color-brand);
+    color: #fff;
+    font-weight: 500;
+  }
+  .btn-primary:hover {
+    filter: brightness(1.1);
+  }
   .panel {
     background: var(--color-surface);
     border: 1px solid var(--color-line);
