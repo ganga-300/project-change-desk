@@ -11,7 +11,9 @@ export type Permission =
   | 'change:review'
   | 'review:read'
   | 'feed:read'
-  | 'notification:read';
+  | 'notification:read'
+  | 'material:read'
+  | 'material:manage';
 
 export interface Session {
   user: { id: string; name: string; email: string; role: Role; department: Department | null; permissions: Permission[] };
@@ -175,4 +177,18 @@ export interface NotificationItem {
   createdAt: string;
   read: boolean;
   changeItem: { id: string; project: { id: string; code: string; name: string } };
+}
+
+export type MaterialType = 'BROCHURE' | 'SALES_DECK' | 'WEB_PAGE' | 'RENDER' | 'OTHER';
+
+export interface MaterialItem {
+  id: string;
+  name: string;
+  type: MaterialType;
+  department: Department;
+  url: string | null;
+  facts: string[];
+  project: { id: string; code: string; name: string };
+  openFlags: { id: string; dueAt: string; createdAt: string; change: { id: string; field: string; oldValue: string | null; newValue: string | null } }[];
+  lastUpdate: { at: string; by: PersonRef | null } | null;
 }

@@ -5,6 +5,7 @@ export interface DomainEvents {
   'change.approved': {
     orgId: string;
     changeItemId: string;
+    projectId: string;
     projectCode: string;
     projectName: string;
     field: string;
@@ -20,7 +21,7 @@ type Handler<E extends keyof DomainEvents> = (payload: DomainEvents[E]) => Promi
 
 /**
  * Observer pattern: the review workflow publishes "change.approved" without knowing who listens.
- * Today the only subscriber creates in-app alerts; email/Slack/webhooks could subscribe later
+ * Subscribers create in-app alerts and flag outdated materials; email/Slack/webhooks could subscribe later
  * without touching ReviewService.
  *
  * Handlers run after the approval is committed. A failing handler is logged and does not undo

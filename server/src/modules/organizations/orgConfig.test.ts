@@ -29,4 +29,9 @@ describe('OrgConfigFactory + approval strategies', () => {
     expect(() => approval.validate({ decision: 'APPROVED' })).toThrow(AppError);
     expect(() => approval.validate({ decision: 'APPROVED', comment: 'OK per client call' })).not.toThrow();
   });
+
+  it('materials: 3 days to update by default, configurable per organisation', () => {
+    expect(OrgConfigFactory.create(org({})).materialUpdateDays).toBe(3);
+    expect(OrgConfigFactory.create(org({ materials: { updateDueDays: 7 } })).materialUpdateDays).toBe(7);
+  });
 });

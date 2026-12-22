@@ -12,6 +12,8 @@ export const PERMISSIONS = {
   'review:read': ['DESIGNER', 'REVIEWER'],
   'feed:read': ['DESIGNER', 'REVIEWER', 'MARKETING'],
   'notification:read': ['DESIGNER', 'REVIEWER', 'MARKETING'],
+  'material:read': ['DESIGNER', 'REVIEWER', 'MARKETING'],
+  'material:manage': ['MARKETING'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

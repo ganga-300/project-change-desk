@@ -44,6 +44,7 @@ export class ReviewService {
       await this.events.emit('change.approved', {
         orgId: auth.orgId,
         changeItemId: change.id,
+        projectId: change.project.id,
         projectCode: change.project.code,
         projectName: change.project.name,
         field: change.field,

@@ -19,4 +19,11 @@ describe('role permissions', () => {
     expect(can('MARKETING', 'notification:read')).toBe(true);
     expect(can('MARKETING', 'review:read')).toBe(false);
   });
+
+  it('everyone sees the materials tracker, only marketing manages it', () => {
+    expect((['DESIGNER', 'REVIEWER', 'MARKETING'] as const).every((r) => can(r, 'material:read'))).toBe(true);
+    expect(can('MARKETING', 'material:manage')).toBe(true);
+    expect(can('DESIGNER', 'material:manage')).toBe(false);
+    expect(can('REVIEWER', 'material:manage')).toBe(false);
+  });
 });

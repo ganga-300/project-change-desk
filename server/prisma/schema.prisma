@@ -43,6 +43,14 @@ enum ChangeStatus {
   REJECTED
 }
 
+enum MaterialType {
+  BROCHURE
+  SALES_DECK
+  WEB_PAGE
+  RENDER
+  OTHER
+}
+
 enum Certainty {
   EXPLICIT // directly stated in both documents
   INFERRED // impact or value inferred by the AI; must be shown as uncertain
@@ -68,6 +76,8 @@ model Organization {
   changes       ChangeItem[]
   decisions     ReviewDecision[]
   notifications Notification[]
+  materials     Material[]
+  materialFlags MaterialFlag[]
 }
 
 model User {
@@ -84,6 +94,8 @@ model User {
   uploads           DocumentVersion[]
   decisions         ReviewDecision[]
   notificationReads NotificationRead[]
+  materialsAdded    Material[]
+  materialUpdates   MaterialFlag[]
 
   @@index([orgId])
 }
@@ -101,6 +113,7 @@ model Project {
   versions       DocumentVersion[] @relation("ProjectVersions")
   comparisons    Comparison[]
   changes        ChangeItem[]
+  materials      Material[]
 
   @@unique([orgId, code])
   @@index([orgId])
@@ -180,6 +193,7 @@ model ChangeItem {
   comparison    Comparison       @relation(fields: [comparisonId], references: [id])
   decisions     ReviewDecision[]
   notifications Notification[]
+  materialFlags MaterialFlag[]
 
   @@index([orgId, status])
   @@index([comparisonId])
@@ -228,4 +242,47 @@ model NotificationRead {
   user         User         @relation(fields: [userId], references: [id])
 
   @@id([notificationId, userId])
+}
+
+// A brochure, sales deck, web page or similar that states facts from a project's brief.
+model Material {
+  id          String       @id @default(cuid())
+  orgId       String
+  projectId   String
+  name        String
+  type        MaterialType
+  department  Department // the team that keeps it up to date
+  url         String?
+  facts       String[] // names of the facts it states, e.g. "Entrance facade"
+  createdById String
+  createdAt   DateTime     @default(now())
+  archivedAt  DateTime? // removed from the list; kept for history
+
+  org       Organization   @relation(fields: [orgId], references: [id])
+  project   Project        @relation(fields: [projectId], references: [id])
+  createdBy User           @relation(fields: [createdById], references: [id])
+  flags     MaterialFlag[]
+
+  @@index([orgId, projectId])
+}
+
+// One row per approved change that made a material outdated. A material needs an update while it
+// has an unresolved flag, so its status is always derived and cannot drift.
+model MaterialFlag {
+  id           String    @id @default(cuid())
+  orgId        String
+  materialId   String
+  changeItemId String
+  dueAt        DateTime
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+
+  org        Organization @relation(fields: [orgId], references: [id])
+  material   Material     @relation(fields: [materialId], references: [id])
+  changeItem ChangeItem   @relation(fields: [changeItemId], references: [id])
+  resolvedBy User?        @relation(fields: [resolvedById], references: [id])
+
+  @@unique([materialId, changeItemId])
+  @@index([orgId, resolvedAt])
 }
