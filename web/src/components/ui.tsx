@@ -53,7 +53,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 const inputClass =
-  'block w-full rounded-[var(--radius-md)] border border-line bg-surface px-2.5 text-[14px] placeholder:text-faint focus:border-brand focus:outline-none';
+  'block w-full rounded-[var(--radius-md)] border border-line bg-surface px-2.5 text-[14px] placeholder:text-faint focus:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/25';
 
 export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputClass, 'h-9', props.className)} />;

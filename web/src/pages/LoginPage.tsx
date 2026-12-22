@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Field, TextInput } from '../components/ui';
 import { ApiError } from '../lib/api';
-import { ElevationDrawing } from './landing/ElevationDrawing';
+import { SiteDrawing } from './landing/SiteDrawing';
 
 // Synthetic accounts from the assignment brief. Passwords are shared separately, never shown here.
 const DEMO_ACCOUNTS = [
@@ -25,11 +25,12 @@ export function LoginPage() {
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard';
   if (session) return <Navigate to={from} replace />;
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     if (!email.trim() || !password) {
       setError('Enter your email and password.');
+      e.currentTarget.querySelector<HTMLInputElement>(email.trim() ? '[name=password]' : '[name=email]')?.focus();
       return;
     }
     setBusy(true);
@@ -45,19 +46,21 @@ export function LoginPage() {
 
   return (
     <div className="grid min-h-screen bg-surface lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      {/* Brand panel: the same blueprint sheet as the product overview. */}
-      <aside className="landing blueprint relative hidden flex-col justify-between overflow-hidden p-10 text-[var(--bp-ink)] lg:flex xl:p-14">
+      {/* Brand panel: the building from the landing page, with everyone informed. */}
+      <aside className="landing sticky top-0 hidden h-screen flex-col overflow-hidden bg-[var(--bp-bg)] p-10 pb-0 text-[var(--bp-ink)] lg:flex xl:p-14 xl:pb-0">
         <Link to="/" className="flex items-center gap-2.5 text-[15px] font-semibold text-white">
           <Mark />
           Project Change Desk
         </Link>
-        <div className="max-w-[460px]">
-          <h2 className="text-[34px] leading-[1.15] font-semibold tracking-[-0.02em] text-white">Brief revisions, reviewed before they reach sales.</h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-[var(--bp-muted)]">
+        <div className="mt-[7vh] max-w-[480px]">
+          <h2 className="text-[40px] leading-[1.07] !font-medium !tracking-[-0.033em] text-balance text-white">Catch the change before it goes to print.</h2>
+          <p className="mt-4 text-[17px] leading-normal text-[var(--bp-muted)]">
             Every change comes with quotes from both versions. Marketing and Sales hear about it only after a reviewer approves.
           </p>
         </div>
-        <ElevationDrawing className="pointer-events-none -mb-4 w-full max-w-[520px] self-end opacity-90" />
+        <div className="mt-8 min-h-0 flex-1">
+          <Building />
+        </div>
       </aside>
 
       {/* Sign-in panel */}
@@ -78,10 +81,10 @@ export function LoginPage() {
 
           <form onSubmit={onSubmit} noValidate className="mt-7 flex flex-col gap-4">
             <Field label="Email">
-              <TextInput type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus className="h-10" />
+              <TextInput type="email" name="email" spellCheck={false} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus={window.matchMedia('(min-width: 1024px)').matches} className="h-10" />
             </Field>
             <Field label="Password">
-              <TextInput type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-10" />
+              <TextInput type="password" name="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-10" />
             </Field>
             {error && (
               <p role="alert" className="text-[13px] text-rejected">
@@ -122,6 +125,16 @@ export function LoginPage() {
       </main>
     </div>
   );
+}
+
+/** The building draws itself first, then its windows light up. */
+function Building() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setStep(4), 1200);
+    return () => clearTimeout(timer);
+  }, []);
+  return <SiteDrawing step={step} />;
 }
 
 function Mark({ dark = false }: { dark?: boolean }) {

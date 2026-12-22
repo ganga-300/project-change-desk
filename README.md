@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/landing-hero.jpg" alt="Project Change Desk landing page: a blueprint elevation of Cedar Heights with the revised entrance facade marked, above the review screen" width="100%">
+  <img src="docs/screenshots/landing-hero.jpg" alt="Project Change Desk landing page: the headline Catch the change before it goes to print, beside a line drawing of the Cedar Heights tower" width="100%">
 </p>
 
 ---
@@ -55,11 +55,11 @@ A real-estate developer runs several companies (organisations). Their design tea
     <td colspan="2"><img src="docs/screenshots/dashboard.jpg" alt="Overview page: next step, key figures, recently approved changes, projects and alerts"><br><sub><b>Overview.</b> Starts with the next thing to do for the signed-in role. The sidebar takes the organisation's colour.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/review-screen.jpg" alt="Review screen: three changes with evidence quoted from both versions"><br><sub><b>Review screen.</b> Every change with its quotes from both versions.</sub></td>
-    <td width="50%"><img src="docs/screenshots/evidence.jpg" alt="Evidence highlighted in version 1 and version 2"><br><sub><b>Evidence.</b> Quotes are verified word for word against the stored files.</sub></td>
+    <td width="50%"><img src="docs/screenshots/review-screen.jpg" alt="Review screen in the app, with changes and quotes from both versions"><br><sub><b>Review screen.</b> Every change with its quotes from both versions.</sub></td>
+    <td width="50%"><img src="docs/screenshots/evidence.jpg" alt="Landing page: the Cedar Heights brief with three old values struck out and the new values beside them"><br><sub><b>The brief.</b> The landing page shows three small edits that are easy to miss.</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/screenshots/workflow.jpg" alt="Four-step workflow from upload to alert"><br><sub><b>Workflow.</b> Upload, compare, decide, alert. Each step is done by a different role and checked by the server.</sub></td>
+    <td colspan="2"><img src="docs/screenshots/workflow.jpg" alt="Landing page: three changes circled on the building drawing and listed with old and new values"><br><sub><b>How it works.</b> The landing page follows one revision from upload to alert, with each change marked on the drawing.</sub></td>
   </tr>
 </table>
 
@@ -415,7 +415,7 @@ ONBOARD_USER_PASSWORD='<initial password>' npm run org:onboard -- \
 
 **Server:** `express` 5, `cors`, `helmet`, `express-rate-limit`, `dotenv`, `zod` 4, `@prisma/client` and `prisma` 6, `bcryptjs`, `jsonwebtoken`, `multer` 2, `openai`, `pdf-parse` 2. Development: `typescript`, `tsx`, `vitest`, `supertest`, `@types/*`.
 
-**Web:** `react` 19, `react-dom`, `react-router` 7, `@fontsource/ibm-plex-sans` (self-hosted font), `tailwindcss` 4 with `@tailwindcss/vite`, `vite`, `@vitejs/plugin-react`, `typescript`.
+**Web:** `react` 19, `react-dom`, `react-router` 7, `@fontsource-variable/hanken-grotesk` (self-hosted font), `tailwindcss` 4 with `@tailwindcss/vite`, `vite`, `@vitejs/plugin-react`, `typescript`.
 
 **Services:** Neon, Render, Vercel, Groq.
 
