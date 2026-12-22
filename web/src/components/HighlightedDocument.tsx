@@ -29,6 +29,7 @@ export function HighlightedDocument({ content, highlights }: { content: string; 
     nodes.push(
       <mark
         key={r.h.id}
+        data-active={r.h.active || undefined}
         className={r.h.active ? 'rounded-[2px] bg-brand px-0.5 text-white' : 'rounded-[2px] bg-pending-bg px-0.5 text-ink'}
       >
         {content.slice(r.start, r.end)}

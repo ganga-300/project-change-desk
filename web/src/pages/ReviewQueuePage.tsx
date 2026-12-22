@@ -1,131 +1,102 @@
+import { ClipboardCheck, FileDiff, History, MessageSquare } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { ChangeValue } from '../components/ChangeBits';
+import { useAuth } from '../auth/AuthContext';
+import { Async, Avatar, ChangeDiff, DecisionProgress, IconTile, linkButton, Tabs, When } from '../components/app';
 import { ComparisonStatusBadge } from '../components/StatusBadges';
-import { Badge, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '../components/ui';
-import { formatDateTime } from '../lib/format';
+import { Badge, EmptyState, PageHeader } from '../components/ui';
 import type { HistoryItem, QueueItem } from '../lib/types';
 import { useApi } from '../lib/useApi';
 
 export function ReviewQueuePage() {
+  const { can } = useAuth();
+  const [tab, setTab] = useState<'waiting' | 'history'>('waiting');
   const queue = useApi<QueueItem[]>('/reviews/queue');
   const history = useApi<HistoryItem[]>('/reviews/history');
 
   return (
     <>
-      <PageHeader title="Review queue" description="Revisions waiting for a decision. A revision becomes current only after its changes are reviewed." />
-
-      <section className="mb-8">
-        {queue.loading && !queue.data ? (
-          <LoadingBlock label="Loading queue" />
-        ) : queue.error ? (
-          <ErrorBlock error={queue.error} onRetry={queue.reload} />
-        ) : !queue.data?.length ? (
-          <EmptyState title="Nothing to review">New revisions appear here after a designer uploads them.</EmptyState>
+      <PageHeader
+        title="Review queue"
+        description="A new version becomes current only after its changes are reviewed."
+        actions={
+          <Tabs
+            label="Show"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'waiting', label: 'Waiting', count: queue.data?.length },
+              { id: 'history', label: 'Decisions', count: history.data?.length },
+            ]}
+          />
+        }
+      />
+      <div className="panel overflow-hidden">
+        {tab === 'waiting' ? (
+          <Async state={queue} label="Loading queue" empty={(q) => !q.length && <EmptyState icon={ClipboardCheck} title="Nothing to review">New versions appear here after a designer uploads them.</EmptyState>}>
+            {(list) => (
+              <ul className="divide-y divide-line-soft">
+                {list.map((q) => (
+                  <li key={q.id} className="grid items-center gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_170px_auto]">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <IconTile icon={FileDiff} tone={q.status === 'FAILED' ? 'rejected' : 'pending'} />
+                      <div className="min-w-0">
+                        <p className="font-medium">
+                          {q.project.name}, version {q.baseVersion.versionNumber} to {q.targetVersion.versionNumber}
+                        </p>
+                        <p className="text-[12px] break-words text-muted">
+                          {q.targetVersion.fileName}, {q.targetVersion.uploadedBy ? `from ${q.targetVersion.uploadedBy.name} ` : ''}
+                          <When iso={q.targetVersion.uploadedAt} />
+                        </p>
+                        {(q.counts.inferred > 0 || q.counts.unverified > 0) && (
+                          <p className="mt-1.5 flex flex-wrap gap-1.5">
+                            {q.counts.inferred > 0 && <Badge tone="inferred">{q.counts.inferred} inferred</Badge>}
+                            {q.counts.unverified > 0 && <Badge tone="rejected">{q.counts.unverified} to check manually</Badge>}
+                          </p>
+                        )}
+                        {q.lastError && <p className="mt-1 text-[12px] text-rejected">{q.lastError}</p>}
+                      </div>
+                    </div>
+                    {q.status === 'COMPLETED' && q.counts.total > 0 ? <DecisionProgress {...q.counts} /> : <span><ComparisonStatusBadge status={q.status} /></span>}
+                    <Link to={`/comparisons/${q.id}`} className={can('change:review') ? linkButton.primary : linkButton.secondary}>
+                      {can('change:review') ? 'Review' : 'View'}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Async>
         ) : (
-          <div className="panel overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Project</th>
-                  <th>Revision</th>
-                  <th>Analysis</th>
-                  <th>Changes</th>
-                  <th>Uploaded</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {queue.data.map((q) => (
-                  <tr key={q.id}>
-                    <td>
-                      <span className="font-medium">{q.project.name}</span>
-                      <span className="block text-[12px] text-muted">{q.project.code}</span>
-                    </td>
-                    <td className="whitespace-nowrap">
-                      Version {q.baseVersion.versionNumber} to {q.targetVersion.versionNumber}
-                      <span className="block text-[12px] text-muted">{q.targetVersion.fileName}</span>
-                    </td>
-                    <td>
-                      <ComparisonStatusBadge status={q.status} />
-                      {q.lastError && <span className="mt-1 block text-[12px] text-rejected">{q.lastError}</span>}
-                    </td>
-                    <td>
-                      {q.status === 'COMPLETED' ? (
-                        <span className="flex flex-wrap gap-1.5">
-                          <Badge tone="pending">{q.counts.pending} awaiting</Badge>
-                          {q.counts.approved > 0 && <Badge tone="approved">{q.counts.approved} approved</Badge>}
-                          {q.counts.rejected > 0 && <Badge tone="rejected">{q.counts.rejected} rejected</Badge>}
-                          {q.counts.inferred > 0 && <Badge tone="inferred">{q.counts.inferred} inferred</Badge>}
-                          {q.counts.unverified > 0 && <Badge tone="rejected">{q.counts.unverified} unverified</Badge>}
-                        </span>
-                      ) : (
-                        <span className="text-muted">Waiting for analysis</span>
+          <Async state={history} label="Loading decisions" empty={(h) => !h.length && <EmptyState icon={History} title="No decisions yet">Every approval and rejection is kept here with its comment.</EmptyState>}>
+            {(list) => (
+              <ul className="divide-y divide-line-soft">
+                {list.map((h) => (
+                  <li key={h.id} className="flex items-start gap-3 px-5 py-4">
+                    <Avatar name={h.reviewer.name} />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <Link to={`/comparisons/${h.changeItem.comparisonId}`} className="font-medium hover:underline">
+                          {h.changeItem.field}
+                        </Link>
+                        <Badge tone={h.decision === 'APPROVED' ? 'approved' : 'rejected'}>{h.decision === 'APPROVED' ? 'Approved' : 'Rejected'}</Badge>
+                      </p>
+                      <p className="mt-0.5 mb-2 text-[12px] text-muted">
+                        {h.reviewer.name}, {h.changeItem.project.name}, <When iso={h.createdAt} />
+                      </p>
+                      <ChangeDiff oldValue={h.changeItem.oldValue} newValue={h.changeItem.newValue} />
+                      {h.comment && (
+                        <p className="mt-2 flex items-start gap-1.5 text-[13px] text-muted">
+                          <MessageSquare aria-hidden size={14} className="mt-[3px] shrink-0" /> {h.comment}
+                        </p>
                       )}
-                    </td>
-                    <td className="whitespace-nowrap text-muted">
-                      {formatDateTime(q.targetVersion.uploadedAt)}
-                      <span className="block text-[12px]">{q.targetVersion.uploadedBy?.name}</span>
-                    </td>
-                    <td className="text-right">
-                      <Link to={`/comparisons/${q.id}`} className="font-medium text-brand hover:underline">
-                        Review
-                      </Link>
-                    </td>
-                  </tr>
+                    </div>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </ul>
+            )}
+          </Async>
         )}
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-[15px]">Decision history</h2>
-        {history.loading && !history.data ? (
-          <LoadingBlock label="Loading history" />
-        ) : history.error ? (
-          <ErrorBlock error={history.error} onRetry={history.reload} />
-        ) : !history.data?.length ? (
-          <EmptyState title="No decisions yet" />
-        ) : (
-          <div className="panel overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Decided</th>
-                  <th>Project</th>
-                  <th>Change</th>
-                  <th>Decision</th>
-                  <th>Comment</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.data.map((h) => (
-                  <tr key={h.id}>
-                    <td className="whitespace-nowrap text-muted">
-                      {formatDateTime(h.createdAt)}
-                      <span className="block text-[12px]">{h.reviewer.name}</span>
-                    </td>
-                    <td>{h.changeItem.project.name}</td>
-                    <td>
-                      <Link to={`/comparisons/${h.changeItem.comparisonId}`} className="font-medium hover:underline">
-                        {h.changeItem.field}
-                      </Link>
-                      <span className="block text-[13px]">
-                        <ChangeValue oldValue={h.changeItem.oldValue} newValue={h.changeItem.newValue} />
-                      </span>
-                    </td>
-                    <td>
-                      <Badge tone={h.decision === 'APPROVED' ? 'approved' : 'rejected'}>{h.decision === 'APPROVED' ? 'Approved' : 'Rejected'}</Badge>
-                    </td>
-                    <td className="max-w-[320px] text-[13px]">{h.comment ?? <span className="text-faint">No comment</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      </div>
     </>
   );
 }

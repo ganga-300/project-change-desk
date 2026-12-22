@@ -1,12 +1,14 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { ArrowLeft, CloudUpload, Download, Eye, EyeOff, FileDiff, FileText, History, X } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
+import { Card, IconTile, linkButton, When } from '../components/app';
 import { ComparisonStatusBadge, VersionStatusBadge } from '../components/StatusBadges';
-import { Button, ErrorBlock, LoadingBlock, Notice, PageHeader } from '../components/ui';
+import { Badge, Button, cx, EmptyState, ErrorBlock, LoadingBlock, Notice, PageHeader, Spinner } from '../components/ui';
 import { useShell } from '../layout/ShellContext';
 import { api, ApiError } from '../lib/api';
 import { downloadVersionFile } from '../lib/download';
-import { formatBytes, formatDateTime } from '../lib/format';
+import { formatBytes } from '../lib/format';
 import type { ComparisonDetail, ProjectDetail, VersionSummary } from '../lib/types';
 import { useApi } from '../lib/useApi';
 
@@ -26,207 +28,163 @@ export function ProjectDetailPage() {
 
   return (
     <>
-      <p className="mb-2 text-[13px]">
-        <Link to="/projects" className="text-muted hover:text-ink hover:underline">
-          Projects
-        </Link>
-      </p>
+      <Link to="/projects" className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+        <ArrowLeft aria-hidden size={14} /> All projects
+      </Link>
       <PageHeader
         title={project.name}
         description={
-          <>
-            {project.code}.{' '}
-            {project.currentVersion
-              ? `Current brief is version ${project.currentVersion.versionNumber}, uploaded ${formatDateTime(project.currentVersion.uploadedAt)}.`
-              : 'No brief uploaded yet.'}
-          </>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {project.code}
+            {project.currentVersion && <Badge tone="approved">Version {project.currentVersion.versionNumber} is current</Badge>}
+          </span>
+        }
+        actions={
+          pendingComparison && can('review:read') ? (
+            <Link to={`/comparisons/${pendingComparison.id}`} className={can('change:review') ? linkButton.primary : linkButton.secondary}>
+              <FileDiff aria-hidden size={15} /> {can('change:review') ? 'Review' : 'View'} version {pending?.versionNumber}
+            </Link>
+          ) : undefined
         }
       />
 
       {pending && (
-        <div className="mb-5">
+        <div className="mb-6">
           <Notice tone="pending">
-            Version {pending.versionNumber} is awaiting review and will not become current until a reviewer decides on its changes.{' '}
-            {pendingComparison && (can('review:read') ? (
-              <Link to={`/comparisons/${pendingComparison.id}`} className="font-medium text-brand hover:underline">
-                Open the comparison
-              </Link>
-            ) : null)}
+            <span className="font-medium">Version {pending.versionNumber} is in review.</span> It becomes current once a reviewer has decided on its changes
+            {can('document:upload') ? ', and then you can upload the next version.' : '.'}
           </Notice>
         </div>
       )}
 
-      {can('document:upload') && <UploadPanel project={project} blocked={Boolean(pending)} onUploaded={reload} />}
+      {can('document:upload') && !pending && <UploadPanel project={project} onUploaded={reload} />}
 
-      <section className="mb-7">
-        <h2 className="mb-2 text-[15px]">Version history</h2>
-        <VersionTable projectId={project.id} versions={project.versions} currentId={project.currentVersion?.id} />
-      </section>
+      <div className="grid gap-6">
+        <Card title="Version history" icon={History}>
+          {project.versions.length ? (
+            <ul className="divide-y divide-line-soft">
+              {project.versions.map((v) => (
+                <VersionRow key={v.id} v={v} projectId={project.id} isCurrent={v.id === project.currentVersion?.id} />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={FileText} title="No versions yet">
+              The first upload becomes the baseline brief.
+            </EmptyState>
+          )}
+        </Card>
 
-      {project.comparisons.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-[15px]">AI comparisons</h2>
-          <div className="panel overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Compared</th>
-                  <th>Status</th>
-                  <th className="text-right">Changes found</th>
-                  <th className="text-right">Attempts</th>
-                  <th>Run at</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {project.comparisons.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      Version {c.baseVersion.versionNumber} to version {c.targetVersion.versionNumber}
-                    </td>
-                    <td>
-                      <ComparisonStatusBadge status={c.status} />
-                      {c.lastError && <span className="mt-1 block text-[12px] text-rejected">{c.lastError}</span>}
-                    </td>
-                    <td className="text-right">{c.status === 'COMPLETED' ? c._count.changes : '–'}</td>
-                    <td className="text-right">{c.attempts}</td>
-                    <td className="text-muted">{formatDateTime(c.completedAt ?? c.createdAt)}</td>
-                    <td className="text-right">
-                      {can('review:read') && (
-                        <Link to={`/comparisons/${c.id}`} className="font-medium text-brand hover:underline">
-                          View
-                        </Link>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+        {project.comparisons.length > 0 && (
+          <Card title="Comparisons" icon={FileDiff}>
+            <ul className="divide-y divide-line-soft">
+              {project.comparisons.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+                  <div className="min-w-0 flex-1 basis-[200px]">
+                    <p className="font-medium">
+                      Version {c.baseVersion.versionNumber} to {c.targetVersion.versionNumber}
+                    </p>
+                    <p className="text-[12px] text-muted">
+                      {c.status === 'COMPLETED' && `${c._count.changes} ${c._count.changes === 1 ? 'change' : 'changes'} found, `}
+                      <When iso={c.completedAt ?? c.createdAt} />
+                      {c.attempts > 1 && `, ${c.attempts} attempts`}
+                    </p>
+                    {c.lastError && <p className="mt-1 text-[12px] text-rejected">{c.lastError}</p>}
+                  </div>
+                  <ComparisonStatusBadge status={c.status} />
+                  {can('review:read') && (
+                    <Link to={`/comparisons/${c.id}`} className={linkButton.secondary} aria-label={`Open comparison of version ${c.baseVersion.versionNumber} and ${c.targetVersion.versionNumber}`}>
+                      Open
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </div>
     </>
   );
 }
 
-function VersionTable({ projectId, versions, currentId }: { projectId: string; versions: VersionSummary[]; currentId?: string }) {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const { data: opened, loading } = useApi<VersionSummary & { content: string }>(openId ? `/projects/${projectId}/versions/${openId}` : null);
-
-  if (!versions.length) {
-    return <div className="panel px-4 py-6 text-[13px] text-muted">No versions yet. The first upload becomes the baseline brief.</div>;
-  }
-  return (
-    <div className="panel overflow-x-auto">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Version</th>
-            <th>File</th>
-            <th>Status</th>
-            <th>Uploaded by</th>
-            <th>Uploaded</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {versions.map((v) => (
-            <VersionRow
-              key={v.id}
-              v={v}
-              isCurrent={v.id === currentId}
-              open={openId === v.id}
-              onToggle={() => setOpenId(openId === v.id ? null : v.id)}
-              content={openId === v.id ? (loading ? null : opened?.content ?? null) : null}
-              projectId={projectId}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function VersionRow(props: {
-  v: VersionSummary;
-  isCurrent: boolean;
-  open: boolean;
-  onToggle: () => void;
-  content: string | null;
-  projectId: string;
-}) {
-  const { v, isCurrent, open, onToggle, content, projectId } = props;
+function VersionRow({ v, projectId, isCurrent }: { v: VersionSummary; projectId: string; isCurrent: boolean }) {
+  const [open, setOpen] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
+  const text = useApi<{ content: string }>(open ? `/projects/${projectId}/versions/${v.id}` : null);
+  const download = () => {
+    setDownloadError(false);
+    downloadVersionFile(projectId, v.id, v.fileName).catch(() => setDownloadError(true));
+  };
   return (
-    <>
-      <tr>
-        <td className="whitespace-nowrap font-medium">
-          Version {v.versionNumber}
-          {isCurrent && <span className="ml-2 text-[12px] font-normal text-brand">Current</span>}
-        </td>
-        <td className="min-w-[180px] break-all">
-          {v.fileName}
-          <span className="block text-[12px] text-muted">
-            {v.mimeType === 'application/pdf' ? 'PDF' : 'Text'}, {formatBytes(v.sizeBytes)}
-          </span>
-        </td>
-        <td>
-          <VersionStatusBadge status={v.status} />
-        </td>
-        <td>{v.uploadedBy?.name ?? <span className="text-muted">Seed import</span>}</td>
-        <td className="whitespace-nowrap text-muted">{formatDateTime(v.uploadedAt)}</td>
-        <td className="whitespace-nowrap text-right">
-          <Button variant="ghost" onClick={onToggle} aria-expanded={open}>
-            {open ? 'Hide text' : 'Show text'}
+    <li className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <IconTile icon={FileText} tone={isCurrent ? 'brand' : 'neutral'} />
+        <div className="min-w-0 flex-1 basis-[200px]">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">Version {v.versionNumber}</span>
+            <VersionStatusBadge status={v.status} />
+            {isCurrent && <Badge tone="brand">Current</Badge>}
+          </p>
+          <p className="mt-0.5 text-[12px] break-words text-muted">
+            {v.fileName} ({v.mimeType === 'application/pdf' ? 'PDF' : 'Text'}, {formatBytes(v.sizeBytes)}), {v.uploadedBy?.name ?? 'imported'} <When iso={v.uploadedAt} />
+          </p>
+        </div>
+        <div className="flex gap-1">
+          <Button variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
+            {open ? <EyeOff aria-hidden size={15} /> : <Eye aria-hidden size={15} />} {open ? 'Hide' : 'Read'}
           </Button>
-          <Button
-            variant="ghost"
-            onClick={() => downloadVersionFile(projectId, v.id, v.fileName).catch(() => setDownloadError(true))}
-          >
-            {downloadError ? 'Download failed' : 'Download'}
+          <Button variant="ghost" onClick={download} aria-label={`Download version ${v.versionNumber}`}>
+            <Download aria-hidden size={15} /> <span className="hidden sm:inline">Download</span>
           </Button>
-        </td>
-      </tr>
-      {open && (
-        <tr>
-          <td colSpan={6} className="bg-paper">
-            {content === null ? (
-              <span className="text-muted">Loading text</span>
-            ) : (
-              <p className="max-w-[80ch] whitespace-pre-wrap text-[13px] leading-6">{content}</p>
-            )}
-          </td>
-        </tr>
+        </div>
+      </div>
+      {downloadError && (
+        <p role="alert" className="mt-2 text-[12px] text-rejected">
+          The download failed. Try again.
+        </p>
       )}
-    </>
+      {open &&
+        (text.error ? (
+          <div className="mt-3">
+            <ErrorBlock error={text.error} onRetry={text.reload} />
+          </div>
+        ) : text.data ? (
+          <p className="mt-3 rounded-lg bg-paper px-4 py-3 text-[13px] leading-6 whitespace-pre-wrap">{text.data.content}</p>
+        ) : (
+          <LoadingBlock label="Loading text" rows={1} />
+        ))}
+    </li>
   );
 }
 
-function UploadPanel({ project, blocked, onUploaded }: { project: ProjectDetail; blocked: boolean; onUploaded: () => void }) {
+function UploadPanel({ project, onUploaded }: { project: ProjectDetail; onUploaded: () => void }) {
   const navigate = useNavigate();
-  const { refreshCounts } = useShell();
+  const { refreshCounts, notify } = useShell();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<ComparisonDetail | null>(null);
   const nextVersion = (project.versions[0]?.versionNumber ?? 0) + 1;
+  const base = project.currentVersion;
 
-  function onPick(e: ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0] ?? null;
+  function pick(f: File | null) {
     setError(null);
-    setFailed(null);
+    if (inputRef.current) inputRef.current.value = '';
     if (f && !ACCEPTED.some((ext) => f.name.toLowerCase().endsWith(ext))) {
-      setError('Choose a .txt file or a text-based .pdf.');
       setFile(null);
-      return;
+      return setError('Choose a .txt file or a text-based .pdf.');
     }
     if (f && f.size > MAX_BYTES) {
-      setError('This file is larger than 2 MB.');
       setFile(null);
-      return;
+      return setError('This file is larger than 2 MB.');
     }
     setFile(f);
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    if (!busy) pick(e.dataTransfer.files[0] ?? null);
   }
 
   async function onSubmit(e: FormEvent) {
@@ -238,14 +196,15 @@ function UploadPanel({ project, blocked, onUploaded }: { project: ProjectDetail;
     body.append('file', file);
     try {
       const res = await api<{ comparison: ComparisonDetail | null }>(`/projects/${project.id}/versions`, { method: 'POST', body });
-      setFile(null);
-      if (inputRef.current) inputRef.current.value = '';
       refreshCounts();
-      if (res.comparison?.status === 'COMPLETED') {
+      if (res.comparison) {
+        // Completed or failed, the comparison page shows the outcome and offers a retry.
+        if (res.comparison.status === 'COMPLETED') notify(`Version ${nextVersion} compared and sent for review`);
         navigate(`/comparisons/${res.comparison.id}`);
         return;
       }
-      if (res.comparison?.status === 'FAILED') setFailed(res.comparison);
+      notify(`Version ${nextVersion} uploaded`);
+      setFile(null);
       onUploaded();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Upload failed. Try again.');
@@ -254,63 +213,77 @@ function UploadPanel({ project, blocked, onUploaded }: { project: ProjectDetail;
     }
   }
 
-  async function retry() {
-    if (!failed) return;
-    setBusy(true);
-    try {
-      const c = await api<ComparisonDetail>(`/comparisons/${failed.id}/retry`, { method: 'POST' });
-      if (c.status === 'COMPLETED') navigate(`/comparisons/${c.id}`);
-      else setFailed(c);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Retry failed.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <section className="panel mb-7 p-4">
-      <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[15px]">Upload version {nextVersion}</h2>
-          <p className="text-[13px] text-muted">
-            {project.currentVersion
-              ? `It will be compared with version ${project.currentVersion.versionNumber} and sent for review.`
-              : 'The first upload becomes the baseline brief for this project.'}{' '}
-            TXT or text-based PDF, up to 2 MB.
-          </p>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".txt,.pdf,text/plain,application/pdf"
-            onChange={onPick}
-            disabled={blocked || busy}
-            aria-label="Choose a brief file"
-            className="mt-3 block w-full text-[13px] file:mr-3 file:h-8 file:cursor-pointer file:rounded-[var(--radius-md)] file:border file:border-line file:bg-paper file:px-3 file:text-[13px] file:font-medium disabled:opacity-50"
-          />
+    <form onSubmit={onSubmit} className="panel mb-6 p-5" aria-label={`Upload version ${nextVersion}`}>
+      <h2 className="text-[16px]">Upload version {nextVersion}</h2>
+      <p className="mt-0.5 mb-4 text-[13px] text-muted">
+        {base ? `It is compared with version ${base.versionNumber}, then sent to a reviewer.` : 'The first upload becomes the baseline brief for this project.'}
+      </p>
+      {busy ? (
+        <UploadProgress compares={Boolean(base)} fileName={file?.name ?? ''} />
+      ) : file ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3">
+          <IconTile icon={FileText} />
+          <div className="min-w-0 flex-1 basis-[140px]">
+            <p className="font-medium break-words">{file.name}</p>
+            <p className="text-[12px] text-muted">{formatBytes(file.size)}</p>
+          </div>
+          <Button variant="ghost" onClick={() => pick(null)} type="button" aria-label="Remove file" className="w-9 !px-0">
+            <X aria-hidden size={16} />
+          </Button>
+          <Button type="submit" variant="primary">
+            <CloudUpload aria-hidden size={15} /> {base ? 'Upload and compare' : 'Upload'}
+          </Button>
         </div>
-        <Button type="submit" variant="primary" busy={busy} disabled={!file || blocked}>
-          {busy ? (project.currentVersion ? 'Uploading and analysing' : 'Uploading') : 'Upload'}
-        </Button>
-      </form>
-      {blocked && <p className="mt-3 text-[13px] text-muted">Uploads are paused until the version in review is decided.</p>}
+      ) : (
+        <label
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          className={cx(
+            'flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:border-brand hover:border-brand',
+            dragging ? 'border-brand bg-[var(--color-tint)]' : 'border-line bg-paper',
+          )}
+        >
+          <CloudUpload aria-hidden size={26} className="mb-2 text-brand" />
+          <span className="font-medium">
+            <span className="text-brand underline underline-offset-2">Choose a file</span> or drop it here
+          </span>
+          <span className="mt-0.5 text-[12px] text-muted">TXT or text-based PDF, up to 2 MB</span>
+          <input ref={inputRef} type="file" accept=".txt,.pdf,text/plain,application/pdf" onChange={(e) => pick(e.target.files?.[0] ?? null)} className="sr-only" />
+        </label>
+      )}
       {error && (
         <p role="alert" className="mt-3 text-[13px] text-rejected">
           {error}
         </p>
       )}
-      {failed && (
-        <div className="mt-3">
-          <Notice tone="rejected">
-            <p>
-              The version was saved, but the AI comparison failed: {failed.lastError}. It stays in review until the comparison succeeds.
-            </p>
-            <Button className="mt-2" onClick={retry} busy={busy}>
-              Retry comparison
-            </Button>
-          </Notice>
-        </div>
-      )}
-    </section>
+    </form>
+  );
+}
+
+/** One request covers upload and comparison, so this names what is happening without claiming a percentage. */
+function UploadProgress({ compares, fileName }: { compares: boolean; fileName: string }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <div role="status" className="flex items-center gap-3 rounded-xl border border-[var(--color-tint-line)] bg-[var(--color-tint)] px-4 py-4">
+      <span className="text-brand">
+        <Spinner size={20} />
+      </span>
+      <div className="min-w-0">
+        <p className="font-medium break-words">{compares ? 'Comparing the two versions' : `Uploading ${fileName}`}</p>
+        <p className="text-[12px] text-muted">{compares ? 'Finding what changed and checking each quote against the documents. Keep this page open.' : 'This takes a moment.'}</p>
+      </div>
+      <span aria-hidden className="ml-auto text-[13px] text-muted">
+        {seconds}s
+      </span>
+    </div>
   );
 }

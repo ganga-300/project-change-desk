@@ -1,14 +1,15 @@
+import { Check, CircleCheck, Clock, ExternalLink, Files, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { ChangeValue } from '../components/ChangeBits';
-import { Badge, Button, cx, EmptyState, ErrorBlock, Field, LoadingBlock, PageHeader, TextInput } from '../components/ui';
+import { Async, ChangeDiff, ConfirmDialog, IconTile, materialIcon, Modal, selectClass as select, Tabs } from '../components/app';
+import { Badge, Button, cx, EmptyState, Field, PageHeader, TextInput } from '../components/ui';
 import { useShell } from '../layout/ShellContext';
 import { api, ApiError } from '../lib/api';
 import { departmentLabel, formatDate, materialTypeLabel } from '../lib/format';
 import type { Department, MaterialItem, MaterialType, ProjectListItem } from '../lib/types';
 import { useApi } from '../lib/useApi';
 
-const selectClass = 'h-9 w-full rounded-[var(--radius-md)] border border-line bg-surface px-2 text-[14px]';
+const selectClass = `${select} w-full !text-[14px]`;
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
 /** The earliest due date of a material's open changes, or null when it is up to date. */
@@ -16,30 +17,33 @@ const dueAt = (m: MaterialItem) => (m.openFlags.length ? m.openFlags.map((f) => 
 
 export function MaterialsPage() {
   const { can } = useAuth();
-  const { refreshCounts } = useShell();
+  const { refreshCounts, notify } = useShell();
   const canManage = can('material:manage');
-  const { data, error, loading, reload } = useApi<MaterialItem[]>('/materials');
+  const materials = useApi<MaterialItem[]>('/materials');
+  const [show, setShow] = useState<'all' | 'outdated'>('all');
   const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<MaterialItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Most urgent first; up-to-date materials follow in name order.
   const items = useMemo(
-    () => [...(data ?? [])].sort((a, b) => (dueAt(a) ?? '9999').localeCompare(dueAt(b) ?? '9999') || a.name.localeCompare(b.name)),
-    [data],
+    () => [...(materials.data ?? [])].sort((a, b) => (dueAt(a) ?? '9999').localeCompare(dueAt(b) ?? '9999') || a.name.localeCompare(b.name)),
+    [materials.data],
   );
-  const outdated = items.filter((m) => m.openFlags.length > 0).length;
+  const outdated = items.filter((m) => m.openFlags.length > 0);
 
   function refresh() {
-    reload();
+    materials.reload();
     refreshCounts();
   }
 
-  async function run(id: string, action: () => Promise<unknown>) {
-    setBusyId(id);
+  async function run(m: MaterialItem, done: string, action: () => Promise<unknown>) {
+    setBusyId(m.id);
     setActionError(null);
     try {
       await action();
+      notify(done);
     } catch (e) {
       setActionError(messageOf(e));
     } finally {
@@ -49,16 +53,11 @@ export function MaterialsPage() {
   }
 
   const markUpdated = (m: MaterialItem) =>
-    run(m.id, () => api(`/materials/${m.id}/updated`, { method: 'POST', json: { flagIds: m.openFlags.map((f) => f.id) } }));
-  const remove = (m: MaterialItem) => {
-    if (window.confirm(`Remove "${m.name}" from the list? Approved changes will no longer flag it.`)) {
-      void run(m.id, () => api(`/materials/${m.id}`, { method: 'DELETE' }));
-    }
-  };
+    run(m, `${m.name} marked as updated`, () => api(`/materials/${m.id}/updated`, { method: 'POST', json: { flagIds: m.openFlags.map((f) => f.id) } }));
 
-  const addButton = canManage && !adding && (
+  const addButton = canManage && (
     <Button variant="primary" onClick={() => setAdding(true)}>
-      Add material
+      <Plus aria-hidden size={16} /> Add material
     </Button>
   );
 
@@ -66,46 +65,80 @@ export function MaterialsPage() {
     <>
       <PageHeader
         title="Materials"
-        description={
-          outdated
-            ? `${outdated} of ${items.length} ${items.length === 1 ? 'material' : 'materials'} ${outdated === 1 ? 'needs' : 'need'} an update after approved changes.`
-            : 'Brochures, decks and pages that state project facts. An approved change flags the ones it makes outdated.'
+        description="Brochures, decks and pages that state project facts. An approved change flags the ones it makes outdated."
+        actions={
+          items.length > 0 && (
+            <>
+              <Tabs
+                label="Show"
+                value={show}
+                onChange={setShow}
+                tabs={[
+                  { id: 'all', label: 'All', count: items.length },
+                  { id: 'outdated', label: 'Needs update', count: outdated.length },
+                ]}
+              />
+              {addButton}
+            </>
+          )
         }
-        actions={data?.length ? addButton : undefined}
       />
       {adding && (
-        <AddMaterialForm
-          onClose={() => setAdding(false)}
-          onAdded={() => {
-            setAdding(false);
-            refresh();
+        <Modal title="Add material" onClose={() => setAdding(false)} wide>
+          <AddMaterialForm
+            onClose={() => setAdding(false)}
+            onAdded={(name) => {
+              setAdding(false);
+              notify(`${name} added`);
+              refresh();
+            }}
+          />
+        </Modal>
+      )}
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.name}?`}
+          confirmLabel="Remove"
+          onClose={() => setRemoving(null)}
+          onConfirm={() => {
+            const m = removing;
+            setRemoving(null);
+            void run(m, `${m.name} removed`, () => api(`/materials/${m.id}`, { method: 'DELETE' }));
           }}
-        />
+        >
+          It leaves this list, and approved changes no longer flag it. The file or page itself is not affected.
+        </ConfirmDialog>
       )}
       {actionError && (
         <p role="alert" className="mb-3 text-[13px] text-rejected">
           {actionError}
         </p>
       )}
-      {loading && !data ? (
-        <LoadingBlock label="Loading materials" />
-      ) : error ? (
-        <ErrorBlock error={error} onRetry={reload} />
-      ) : !items.length ? (
-        !adding && (
-          <EmptyState title="No materials yet" action={addButton}>
-            {canManage
-              ? 'Add your brochures, sales decks and web pages. When a fact they state changes, they show up here as needing an update.'
-              : 'Marketing has not added any brochures, sales decks or web pages yet.'}
-          </EmptyState>
-        )
-      ) : (
-        <ul className="panel divide-y divide-line-soft">
-          {items.map((m) => (
-            <MaterialRow key={m.id} m={m} canManage={canManage} busy={busyId === m.id} onUpdated={() => markUpdated(m)} onRemove={() => remove(m)} />
-          ))}
-        </ul>
-      )}
+      <div className="panel overflow-hidden">
+        <Async
+          state={materials}
+          label="Loading materials"
+          empty={(all) =>
+            !all.length ? (
+              <EmptyState icon={Files} title="No materials yet" action={addButton}>
+                {canManage
+                  ? 'Add your brochures, sales decks and web pages. When a fact they state changes, they show up here as needing an update.'
+                  : 'Marketing has not added any brochures, sales decks or web pages yet.'}
+              </EmptyState>
+            ) : (
+              show === 'outdated' && !outdated.length && <EmptyState icon={CircleCheck} title="Everything is up to date" />
+            )
+          }
+        >
+          {() => (
+            <ul className="divide-y divide-line-soft">
+              {(show === 'all' ? items : outdated).map((m) => (
+                <MaterialRow key={m.id} m={m} canManage={canManage} busy={busyId === m.id} onUpdated={() => markUpdated(m)} onRemove={() => setRemoving(m)} />
+              ))}
+            </ul>
+          )}
+        </Async>
+      </div>
     </>
   );
 }
@@ -114,37 +147,44 @@ function MaterialRow({ m, canManage, busy, onUpdated, onRemove }: { m: MaterialI
   const due = dueAt(m);
   const overdue = due !== null && new Date(due) < new Date();
   return (
-    <li className={cx('flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-4 py-3.5', due && 'shadow-[inset_3px_0_0_var(--color-pending)]')}>
-      <div className="min-w-0 flex-1 basis-[320px]">
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
+      <IconTile icon={materialIcon[m.type]} tone={overdue ? 'rejected' : due ? 'pending' : 'neutral'} />
+      <div className="min-w-0 flex-1 basis-[220px]">
         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <span className="text-[14px] font-medium">{m.name}</span>
+          <span className="text-[15px] font-semibold">{m.name}</span>
           {due ? <Badge tone={overdue ? 'rejected' : 'pending'}>{overdue ? 'Overdue' : 'Needs update'}</Badge> : <Badge tone="approved">Up to date</Badge>}
         </p>
-        <p className="mt-0.5 text-[13px] text-muted">
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
           {materialTypeLabel[m.type]} for {m.project.name}, kept by {departmentLabel[m.department]}
           {m.url && (
-            <>
-              {', '}
-              <a href={m.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
-                open link
-              </a>
-            </>
+            <a href={m.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
+              Open <ExternalLink aria-hidden size={12} />
+              <span className="sr-only">{m.name} in a new tab</span>
+            </a>
           )}
         </p>
         {due ? (
-          <ul className="mt-2 space-y-1 text-[13px]">
+          <ul className="mt-3 space-y-2">
             {m.openFlags.map((f) => (
-              <li key={f.id} className="flex flex-wrap items-baseline gap-x-2">
+              <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                 <span className="font-medium">{f.change.field}</span>
-                <ChangeValue oldValue={f.change.oldValue} newValue={f.change.newValue} />
+                <ChangeDiff oldValue={f.change.oldValue} newValue={f.change.newValue} />
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-1 text-[13px] text-muted">States: {m.facts.join(', ')}</p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="sr-only">States:</span>
+            {m.facts.map((f) => (
+              <span key={f} className="rounded-md bg-line-soft px-1.5 py-0.5 text-[12px] text-muted">
+                {f}
+              </span>
+            ))}
+          </p>
         )}
         {(due || m.lastUpdate) && (
-          <p className={cx('mt-1.5 text-[12px]', overdue ? 'font-medium text-rejected' : 'text-muted')}>
+          <p className={cx('mt-2.5 flex items-center gap-1.5 text-[12px]', overdue ? 'font-medium text-rejected' : 'text-muted')}>
+            <Clock aria-hidden size={13} />
             {due ? `Update by ${formatDate(due)}` : `Updated ${formatDate(m.lastUpdate!.at)}${m.lastUpdate!.by ? ` by ${m.lastUpdate!.by.name}` : ''}`}
           </p>
         )}
@@ -153,11 +193,11 @@ function MaterialRow({ m, canManage, busy, onUpdated, onRemove }: { m: MaterialI
         <div className="flex items-center gap-1">
           {due && (
             <Button onClick={onUpdated} busy={busy} aria-label={`Mark ${m.name} as updated`}>
-              Mark as updated
+              {!busy && <Check aria-hidden size={15} />} Mark as updated
             </Button>
           )}
-          <Button variant="ghost" onClick={onRemove} disabled={busy} aria-label={`Remove ${m.name}`}>
-            Remove
+          <Button variant="ghost" onClick={onRemove} disabled={busy} aria-label={`Remove ${m.name}`} title="Remove" className="w-9 !px-0">
+            <Trash2 aria-hidden size={15} />
           </Button>
         </div>
       )}
@@ -165,7 +205,7 @@ function MaterialRow({ m, canManage, busy, onUpdated, onRemove }: { m: MaterialI
   );
 }
 
-function AddMaterialForm({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+function AddMaterialForm({ onClose, onAdded }: { onClose: () => void; onAdded: (name: string) => void }) {
   const projects = useApi<ProjectListItem[]>('/projects');
   const [chosenProject, setChosenProject] = useState('');
   const projectId = chosenProject || projects.data?.[0]?.id || '';
@@ -193,7 +233,7 @@ function AddMaterialForm({ onClose, onAdded }: { onClose: () => void; onAdded: (
     setError(null);
     try {
       await api('/materials', { method: 'POST', json: { projectId, name: name.trim(), type, department, url: link || null, facts } });
-      onAdded();
+      onAdded(name.trim());
     } catch (err) {
       setError(messageOf(err));
       setBusy(false);
@@ -201,7 +241,7 @@ function AddMaterialForm({ onClose, onAdded }: { onClose: () => void; onAdded: (
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-label="Add material" className="panel mb-5 px-5 py-4">
+    <form onSubmit={submit} noValidate aria-label="Add material" className="mt-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name">
           <TextInput value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Launch brochure" autoFocus />
@@ -270,12 +310,12 @@ function AddMaterialForm({ onClose, onAdded }: { onClose: () => void; onAdded: (
           {error}
         </p>
       )}
-      <div className="mt-4 flex gap-2">
+      <div className="mt-6 flex justify-end gap-2">
+        <Button type="button" onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
         <Button type="submit" variant="primary" busy={busy} disabled={!projectId}>
           Add material
-        </Button>
-        <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
-          Cancel
         </Button>
       </div>
     </form>

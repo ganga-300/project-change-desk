@@ -1,15 +1,16 @@
+import { ArrowUpRight, CircleCheck, MessageSquare } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
-import { CertaintyBadge, ChangeValue, DepartmentList } from '../components/ChangeBits';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '../components/ui';
-import { departmentLabel, formatDateTime } from '../lib/format';
+import { Link, useSearchParams } from 'react-router';
+import { useAuth } from '../auth/AuthContext';
+import { Async, ChangeDiff, DepartmentChips, IconTile, selectClass, When } from '../components/app';
+import { CertaintyBadge } from '../components/ChangeBits';
+import { Button, EmptyState, PageHeader } from '../components/ui';
+import { departmentLabel } from '../lib/format';
 import type { Department, FeedItem, ProjectListItem } from '../lib/types';
 import { useApi } from '../lib/useApi';
 
-const DEPARTMENTS: Department[] = ['DESIGN', 'MARKETING', 'SALES'];
-const selectClass = 'h-8 rounded-[var(--radius-md)] border border-line bg-surface px-2 text-[13px]';
-
 export function FeedPage() {
+  const { can } = useAuth();
   const [params] = useSearchParams();
   const [projectId, setProjectId] = useState(params.get('projectId') ?? '');
   const [department, setDepartment] = useState('');
@@ -22,18 +23,20 @@ export function FeedPage() {
   }, [projectId, department]);
   const feed = useApi<FeedItem[]>(query);
   const projects = useApi<ProjectListItem[]>('/projects');
+  const filtered = Boolean(projectId || department);
+  const clear = () => {
+    setProjectId('');
+    setDepartment('');
+  };
 
   return (
     <>
       <PageHeader
         title="Approved changes"
-        description="Changes a reviewer has approved. Pending and rejected changes never appear here."
+        description="Safe to use in your work. Pending and rejected changes never appear here."
         actions={
           <>
-            <label className="sr-only" htmlFor="feed-project">
-              Project
-            </label>
-            <select id="feed-project" className={selectClass} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <select aria-label="Project" className={selectClass} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               <option value="">All projects</option>
               {projects.data?.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -41,77 +44,72 @@ export function FeedPage() {
                 </option>
               ))}
             </select>
-            <label className="sr-only" htmlFor="feed-dept">
-              Department
-            </label>
-            <select id="feed-dept" className={selectClass} value={department} onChange={(e) => setDepartment(e.target.value)}>
+            <select aria-label="Department" className={selectClass} value={department} onChange={(e) => setDepartment(e.target.value)}>
               <option value="">All departments</option>
-              {DEPARTMENTS.map((d) => (
-                <option key={d} value={d}>
-                  {departmentLabel[d]}
+              {Object.entries(departmentLabel).map(([d, label]) => (
+                <option key={d} value={d as Department}>
+                  {label}
                 </option>
               ))}
             </select>
           </>
         }
       />
-
-      {feed.loading && !feed.data ? (
-        <LoadingBlock label="Loading approved changes" />
-      ) : feed.error ? (
-        <ErrorBlock error={feed.error} onRetry={feed.reload} />
-      ) : !feed.data?.length ? (
-        <EmptyState title={projectId || department ? 'No approved changes match these filters' : 'No approved changes yet'}>
-          Changes appear here once a reviewer approves them.
-        </EmptyState>
-      ) : (
-        <div className="panel overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Approved</th>
-                <th>Project</th>
-                <th>Change</th>
-                <th>Affects</th>
-                <th>Suggested action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {feed.data.map((f) => {
+      <div className="panel overflow-hidden">
+        <Async
+          state={feed}
+          label="Loading approved changes"
+          empty={(f) =>
+            !f.length && (
+              <EmptyState icon={CircleCheck} title={filtered ? 'No approved changes match these filters' : 'No approved changes yet'} action={filtered && <Button onClick={clear}>Clear filters</Button>}>
+                {!filtered && 'Changes appear here once a reviewer approves them.'}
+              </EmptyState>
+            )
+          }
+        >
+          {(list) => (
+            <ul className="divide-y divide-line-soft">
+              {list.map((f) => {
                 const decision = f.decisions[0];
                 return (
-                  <tr key={f.id}>
-                    <td className="whitespace-nowrap text-muted">
-                      {formatDateTime(f.decidedAt)}
-                      {decision && <span className="block text-[12px]">{decision.reviewer.name}</span>}
-                    </td>
-                    <td>
-                      {f.project.name}
-                      <span className="block text-[12px] text-muted">
-                        Version {f.comparison.baseVersion.versionNumber} to {f.comparison.targetVersion.versionNumber}
-                      </span>
-                    </td>
-                    <td className="min-w-[220px]">
-                      <span className="font-medium">{f.field}</span>
-                      <span className="block">
-                        <ChangeValue oldValue={f.oldValue} newValue={f.newValue} />
-                      </span>
-                      <span className="mt-1 block">
-                        <CertaintyBadge certainty={f.certainty} rationale={f.rationale} />
-                      </span>
-                      {decision?.comment && <span className="mt-1 block text-[12px] text-muted">Reviewer: “{decision.comment}”</span>}
-                    </td>
-                    <td>
-                      <DepartmentList departments={f.departments} />
-                    </td>
-                    <td className="max-w-[300px] text-[13px]">{f.suggestedAction}</td>
-                  </tr>
+                  <li key={f.id} className="flex items-start gap-3 px-5 py-5">
+                    <span className="hidden sm:block">
+                      <IconTile icon={CircleCheck} tone="approved" />
+                    </span>
+                    <div className="grid min-w-0 flex-1 gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
+                      <div className="min-w-0">
+                        <p className="text-[15px] font-semibold">{f.field}</p>
+                        <p className="mt-0.5 mb-2.5 text-[12px] text-muted">
+                          {f.project.name}, version {f.comparison.targetVersion.versionNumber}. Approved{decision ? ` by ${decision.reviewer.name}` : ''} <When iso={f.decidedAt} />
+                        </p>
+                        <ChangeDiff oldValue={f.oldValue} newValue={f.newValue} />
+                        {decision?.comment && (
+                          <p className="mt-2.5 flex items-start gap-1.5 text-[13px] text-muted">
+                            <MessageSquare aria-hidden size={14} className="mt-[3px] shrink-0" /> {decision.comment}
+                          </p>
+                        )}
+                        <p className="mt-2.5 flex flex-wrap items-center gap-2">
+                          <DepartmentChips departments={f.departments} />
+                          {f.certainty === 'INFERRED' && <CertaintyBadge certainty={f.certainty} rationale={f.rationale} />}
+                          {can('review:read') && (
+                            <Link to={`/comparisons/${f.comparison.id}`} className="inline-flex items-center gap-0.5 text-[12px] font-medium text-brand hover:underline">
+                              See evidence <ArrowUpRight aria-hidden size={13} />
+                            </Link>
+                          )}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-paper px-4 py-3 text-[13px]">
+                        <p className="font-medium">What to do</p>
+                        <p className="mt-0.5 text-muted">{f.suggestedAction}</p>
+                      </div>
+                    </div>
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </ul>
+          )}
+        </Async>
+      </div>
     </>
   );
 }

@@ -6,6 +6,17 @@ const dateOnly = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'shor
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso));
 export const formatDate = (iso: string) => dateOnly.format(new Date(iso));
 
+const relative = new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' });
+/** "5 minutes ago", "yesterday"; older than a week becomes a plain date. */
+export function formatRelative(iso: string) {
+  const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000);
+  if (Math.abs(minutes) < 1) return 'just now';
+  if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
+  if (Math.abs(minutes) < 60 * 24) return relative.format(Math.round(minutes / 60), 'hour');
+  if (Math.abs(minutes) < 60 * 24 * 7) return relative.format(Math.round(minutes / 1440), 'day');
+  return formatDate(iso);
+}
+
 export function formatBytes(bytes: number) {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 }
