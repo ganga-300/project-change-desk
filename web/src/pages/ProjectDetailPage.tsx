@@ -107,9 +107,12 @@ export function ProjectDetailPage() {
 }
 
 function VersionRow({ v, projectId, isCurrent }: { v: VersionSummary; projectId: string; isCurrent: boolean }) {
+  const { can } = useAuth();
   const [open, setOpen] = useState(false);
+  // The server refuses unapproved text to roles outside the review, so do not offer it.
+  const readable = can('review:read') || v.status === 'APPROVED' || v.status === 'BASELINE';
   const [downloadError, setDownloadError] = useState(false);
-  const text = useApi<{ content: string }>(open ? `/projects/${projectId}/versions/${v.id}` : null);
+  const text = useApi<{ content: string; approvedContent: string | null }>(open ? `/projects/${projectId}/versions/${v.id}` : null);
   const download = () => {
     setDownloadError(false);
     downloadVersionFile(projectId, v.id, v.fileName).catch(() => setDownloadError(true));
@@ -128,14 +131,16 @@ function VersionRow({ v, projectId, isCurrent }: { v: VersionSummary; projectId:
             {v.fileName} ({v.mimeType === 'application/pdf' ? 'PDF' : 'Text'}, {formatBytes(v.sizeBytes)}), {v.uploadedBy?.name ?? 'imported'} <When iso={v.uploadedAt} />
           </p>
         </div>
-        <div className="flex gap-1">
-          <Button variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? <EyeOff aria-hidden size={15} /> : <Eye aria-hidden size={15} />} {open ? 'Hide' : 'Read'}
-          </Button>
-          <Button variant="ghost" onClick={download} aria-label={`Download version ${v.versionNumber}`}>
-            <Download aria-hidden size={15} /> <span className="hidden sm:inline">Download</span>
-          </Button>
-        </div>
+        {readable && (
+          <div className="flex gap-1">
+            <Button variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
+              {open ? <EyeOff aria-hidden size={15} /> : <Eye aria-hidden size={15} />} {open ? 'Hide' : 'Read'}
+            </Button>
+            <Button variant="ghost" onClick={download} aria-label={`Download version ${v.versionNumber}`}>
+              <Download aria-hidden size={15} /> <span className="hidden sm:inline">Download</span>
+            </Button>
+          </div>
+        )}
       </div>
       {downloadError && (
         <p role="alert" className="mt-2 text-[12px] text-rejected">
@@ -148,7 +153,14 @@ function VersionRow({ v, projectId, isCurrent }: { v: VersionSummary; projectId:
             <ErrorBlock error={text.error} onRetry={text.reload} />
           </div>
         ) : text.data ? (
-          <p className="mt-3 rounded-lg bg-paper px-4 py-3 text-[13px] leading-6 whitespace-pre-wrap">{text.data.content}</p>
+          <div className="mt-3 rounded-lg bg-paper px-4 py-3 text-[13px]">
+            {text.data.approvedContent && (
+              <p className="mb-2 text-[12px] text-muted">
+                Approved text. Changes the reviewer rejected are left out{can('review:read') && '; the download is the file as uploaded'}.
+              </p>
+            )}
+            <p className="leading-6 whitespace-pre-wrap">{text.data.approvedContent ?? text.data.content}</p>
+          </div>
         ) : (
           <LoadingBlock label="Loading text" rows={1} />
         ))}

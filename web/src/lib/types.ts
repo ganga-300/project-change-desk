@@ -121,6 +121,8 @@ export interface ComparisonDetail {
   baseVersion: ComparisonVersion;
   targetVersion: ComparisonVersion;
   changes: ChangeItem[];
+  /** Filled only when a revision without changes was decided as a whole. */
+  decisions: ReviewDecision[];
 }
 
 export interface QueueItem {
@@ -141,6 +143,7 @@ export interface HistoryItem {
   comment: string | null;
   createdAt: string;
   reviewer: PersonRef;
+  /** Null when a revision without changes was decided as a whole; then comparison is set. */
   changeItem: {
     id: string;
     field: string;
@@ -148,7 +151,8 @@ export interface HistoryItem {
     newValue: string | null;
     comparisonId: string;
     project: { id: string; code: string; name: string };
-  };
+  } | null;
+  comparison: { id: string; project: { id: string; code: string; name: string }; targetVersion: { versionNumber: number } } | null;
 }
 
 export interface FeedItem {

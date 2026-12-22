@@ -1,4 +1,6 @@
+import type { VersionStatus } from '@prisma/client';
 import { AppError } from '../../lib/errors';
+import { can } from '../../lib/permissions';
 import type { AuthContext } from '../../types/express';
 import type { ComparisonService } from '../comparisons/comparison.service';
 import type { DocumentRepository } from './document.repository';
@@ -38,15 +40,26 @@ export class DocumentService {
     return { version, comparison };
   }
 
-  async getVersion(orgId: string, projectId: string, versionId: string) {
-    const version = await this.repo.findVersion(orgId, projectId, versionId);
+  /** Text of a version. Roles outside the review see approved facts only. */
+  async getVersion(auth: AuthContext, projectId: string, versionId: string) {
+    const version = await this.repo.findVersion(auth.orgId, projectId, versionId);
     if (!version) throw AppError.notFound('Version not found');
-    return version;
+    if (can(auth.role, 'review:read')) return version;
+    assertApproved(version.status);
+    return { ...version, content: version.approvedContent ?? version.content };
   }
 
-  async getVersionFile(orgId: string, projectId: string, versionId: string) {
-    const file = await this.repo.findVersionFile(orgId, projectId, versionId);
+  async getVersionFile(auth: AuthContext, projectId: string, versionId: string) {
+    const file = await this.repo.findVersionFile(auth.orgId, projectId, versionId);
     if (!file) throw AppError.notFound('Version not found');
-    return file;
+    if (can(auth.role, 'review:read')) return file;
+    assertApproved(file.status);
+    if (file.approvedContent === null) return file;
+    // The original still contains the rejected changes, so these roles get the approved text instead.
+    return { ...file, fileName: file.fileName.replace(/\.pdf$/i, '.txt'), mimeType: 'text/plain', originalFile: Buffer.from(file.approvedContent) };
   }
+}
+
+function assertApproved(status: VersionStatus) {
+  if (status === 'PENDING_REVIEW' || status === 'REJECTED') throw AppError.forbidden('This version has not been approved');
 }

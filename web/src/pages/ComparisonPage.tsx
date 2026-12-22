@@ -322,6 +322,12 @@ function NoChanges({ comparison, canDecide, onDone }: { comparison: ComparisonDe
   }
   return (
     <EmptyState icon={FileDiff} title="The AI found no differences between these versions">
+      {comparison.decisions?.map((d) => (
+        <p key={d.id}>
+          {d.decision === 'APPROVED' ? 'Accepted' : 'Rejected'} by {d.reviewer.name} <When iso={d.createdAt} />
+          {d.comment && `: ${d.comment}`}
+        </p>
+      ))}
       {canDecide && (
         <div className="mt-3 flex flex-wrap justify-center gap-2">
           <TextArea rows={1} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Comment" aria-label="Review comment" className="max-w-xs" />

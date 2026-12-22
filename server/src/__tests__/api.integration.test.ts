@@ -118,6 +118,16 @@ describe('document upload, AI comparison and review workflow', () => {
     expect((await request(app).post(`/api/changes/${id}/decision`).set(bearer(B.tokens.reviewer)).send(body)).status).toBe(404);
   });
 
+  it('keeps the text and file of a version in review from Marketing', async () => {
+    const project = await request(app).get(`/api/projects/${A.projectId}`).set(bearer(A.tokens.marketing));
+    const [v2, v1] = project.body.versions as { id: string }[];
+    const read = (id: string, token: string, path = '') => request(app).get(`/api/projects/${A.projectId}/versions/${id}${path}`).set(bearer(token));
+    expect((await read(v2.id, A.tokens.marketing)).status).toBe(403);
+    expect((await read(v2.id, A.tokens.marketing, '/file')).status).toBe(403);
+    expect((await read(v2.id, A.tokens.reviewer)).body.content).toBe(V2);
+    expect((await read(v1.id, A.tokens.marketing)).body.content).toBe(V1);
+  });
+
   it('enforces the org approval policy (standard: comment required to reject)', async () => {
     const res = await request(app)
       .post(`/api/changes/${changeIds['Clubhouse area']}/decision`)
@@ -145,6 +155,14 @@ describe('document upload, AI comparison and review workflow', () => {
     project = await request(app).get(`/api/projects/${A.projectId}`).set(bearer(A.tokens.reviewer));
     expect(project.body.currentVersion.versionNumber).toBe(2);
 
+    // The rejected area stays out of the brief in force; the uploaded file is unchanged for the review team.
+    const version = `/api/projects/${A.projectId}/versions/${project.body.currentVersion.id}`;
+    const inForce = V2.replace('1,350 sqm', '1,200 sqm');
+    expect((await request(app).get(version).set(bearer(A.tokens.marketing))).body.content).toBe(inForce);
+    expect((await request(app).get(`${version}/file`).set(bearer(A.tokens.marketing))).text).toBe(inForce);
+    expect((await request(app).get(version).set(bearer(A.tokens.designer))).body).toMatchObject({ content: V2, approvedContent: inForce });
+    expect((await request(app).get(`${version}/file`).set(bearer(A.tokens.designer))).text).toBe(V2);
+
     const again = await request(app)
       .post(`/api/changes/${changeIds['Entrance facade']}/decision`)
       .set(bearer(A.tokens.reviewer))
@@ -167,6 +185,34 @@ describe('document upload, AI comparison and review workflow', () => {
 
     const history = await request(app).get('/api/reviews/history').set(bearer(A.tokens.reviewer));
     expect(history.body).toHaveLength(2);
+  });
+
+  it('compares the next version with the approved text and finalises when two reviewers decide at once', async () => {
+    const next = (await upload(A, A.tokens.designer, V2, 'v3.txt')).body.comparison;
+    expect(next.baseVersion.content).toContain('Clubhouse area: 1,200 sqm.');
+    const results = await Promise.all(
+      next.changes.map((c: { id: string }) =>
+        request(app).post(`/api/changes/${c.id}/decision`).set(bearer(A.tokens.reviewer)).send({ decision: 'APPROVED' }),
+      ),
+    );
+    expect(results.map((r) => r.body.versionStatus).sort()).toEqual(['APPROVED', 'PENDING_REVIEW']);
+  });
+
+  it('records who closed a revision without changes, and why', async () => {
+    ai.changes = [];
+    const { comparison } = (await upload(A, A.tokens.designer, `${V2} `, 'v4.txt')).body;
+    ai.changes = sampleChanges;
+    const close = () =>
+      request(app).post(`/api/comparisons/${comparison.id}/close`).set(bearer(A.tokens.reviewer)).send({ decision: 'APPROVED', comment: 'Layout only' });
+    expect((await close()).body.versionStatus).toBe('APPROVED');
+    expect((await close()).status).toBe(409);
+
+    const history = await request(app).get('/api/reviews/history').set(bearer(A.tokens.reviewer));
+    const closures = history.body.filter((h: { comparisonId: string | null }) => h.comparisonId === comparison.id);
+    expect(closures).toHaveLength(1);
+    expect(closures[0]).toMatchObject({ decision: 'APPROVED', comment: 'Layout only', changeItem: null, comparison: { targetVersion: { versionNumber: 4 } } });
+    expect(closures[0].reviewer.name).toContain('reviewer');
+    expect((await request(app).get('/api/reviews/history').set(bearer(B.tokens.reviewer))).body).toEqual([]);
   });
 });
 

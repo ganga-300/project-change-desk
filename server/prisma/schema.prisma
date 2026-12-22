@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL") // pooled: used by the app at runtime
   directUrl = env("DIRECT_URL") // direct: used by prisma migrate (PgBouncer cannot hold migration locks)
 }
@@ -120,18 +120,19 @@ model Project {
 }
 
 model DocumentVersion {
-  id            String        @id @default(cuid())
-  orgId         String
-  projectId     String
-  versionNumber Int
-  fileName      String
-  mimeType      String
-  sizeBytes     Int
-  originalFile  Bytes // exact uploaded bytes, never modified
-  content       String // extracted plain text used for comparison
-  status        VersionStatus
-  uploadedById  String? // null only for seed imports
-  uploadedAt    DateTime      @default(now())
+  id              String        @id @default(cuid())
+  orgId           String
+  projectId       String
+  versionNumber   Int
+  fileName        String
+  mimeType        String
+  sizeBytes       Int
+  originalFile    Bytes // exact uploaded bytes, never modified
+  content         String // extracted plain text, never modified
+  approvedContent String? // the brief in force when some changes were rejected; null means content applies as it is
+  status          VersionStatus
+  uploadedById    String? // null only for seed imports
+  uploadedAt      DateTime      @default(now())
 
   org        Organization @relation(fields: [orgId], references: [id])
   project    Project      @relation("ProjectVersions", fields: [projectId], references: [id])
@@ -160,11 +161,12 @@ model Comparison {
   startedAt        DateTime?
   completedAt      DateTime?
 
-  org           Organization    @relation(fields: [orgId], references: [id])
-  project       Project         @relation(fields: [projectId], references: [id])
-  baseVersion   DocumentVersion @relation("BaseVersion", fields: [baseVersionId], references: [id])
-  targetVersion DocumentVersion @relation("TargetVersion", fields: [targetVersionId], references: [id])
+  org           Organization     @relation(fields: [orgId], references: [id])
+  project       Project          @relation(fields: [projectId], references: [id])
+  baseVersion   DocumentVersion  @relation("BaseVersion", fields: [baseVersionId], references: [id])
+  targetVersion DocumentVersion  @relation("TargetVersion", fields: [targetVersionId], references: [id])
   changes       ChangeItem[]
+  decisions     ReviewDecision[] // only for a revision without changes
 
   @@index([orgId, projectId])
 }
@@ -203,17 +205,20 @@ model ChangeItem {
 model ReviewDecision {
   id           String   @id @default(cuid())
   orgId        String
-  changeItemId String
+  changeItemId String? // set for a decision on one change
+  comparisonId String? // set when a revision without changes was decided as a whole
   reviewerId   String
   decision     Decision
   comment      String?
   createdAt    DateTime @default(now())
 
   org        Organization @relation(fields: [orgId], references: [id])
-  changeItem ChangeItem   @relation(fields: [changeItemId], references: [id])
+  changeItem ChangeItem?  @relation(fields: [changeItemId], references: [id], onDelete: Restrict)
+  comparison Comparison?  @relation(fields: [comparisonId], references: [id], onDelete: Restrict)
   reviewer   User         @relation(fields: [reviewerId], references: [id])
 
   @@index([orgId, changeItemId])
+  @@index([comparisonId])
 }
 
 // One alert per affected department; users see alerts for their own department.

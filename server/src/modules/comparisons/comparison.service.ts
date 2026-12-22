@@ -47,7 +47,7 @@ export class ComparisonService {
     } catch (err) {
       const message = err instanceof AiProviderError ? err.message : 'Unexpected error while analysing documents';
       console.error(`[comparison ${comparisonId}] attempt failed:`, err instanceof Error ? err.message : err);
-      await this.repo.markFailed(comparisonId, message);
+      await this.repo.markFailed(orgId, comparisonId, message);
     }
     return this.get(orgId, comparisonId);
   }
