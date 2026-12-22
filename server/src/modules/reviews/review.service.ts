@@ -64,11 +64,15 @@ export class ReviewService {
     if (comparison.status !== 'COMPLETED') throw AppError.conflict('The comparison has not completed yet');
     if (comparison._count.changes > 0) throw AppError.conflict('Review each detected change instead');
     OrgConfigFactory.create(comparison.org).approval.validate(input);
-    const versionStatus = await this.repo.closeWithoutChanges(
-      comparison.projectId,
-      comparison.targetVersion.id,
-      input.decision === 'APPROVED',
-    );
+    const versionStatus = await this.repo.closeWithoutChanges({
+      orgId: auth.orgId,
+      comparisonId,
+      projectId: comparison.projectId,
+      targetVersionId: comparison.targetVersion.id,
+      reviewerId: auth.userId,
+      decision: input.decision,
+      comment: input.comment?.trim() || null,
+    });
     return { comparisonId, versionStatus };
   }
 

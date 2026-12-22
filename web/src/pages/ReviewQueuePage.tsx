@@ -75,15 +75,15 @@ export function ReviewQueuePage() {
                     <Avatar name={h.reviewer.name} />
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Link to={`/comparisons/${h.changeItem.comparisonId}`} className="font-medium hover:underline">
-                          {h.changeItem.field}
+                        <Link to={`/comparisons/${h.changeItem?.comparisonId ?? h.comparison?.id}`} className="font-medium hover:underline">
+                          {h.changeItem?.field ?? `Version ${h.comparison?.targetVersion.versionNumber}, no changes found`}
                         </Link>
                         <Badge tone={h.decision === 'APPROVED' ? 'approved' : 'rejected'}>{h.decision === 'APPROVED' ? 'Approved' : 'Rejected'}</Badge>
                       </p>
                       <p className="mt-0.5 mb-2 text-[12px] text-muted">
-                        {h.reviewer.name}, {h.changeItem.project.name}, <When iso={h.createdAt} />
+                        {h.reviewer.name}, {(h.changeItem ?? h.comparison)?.project.name}, <When iso={h.createdAt} />
                       </p>
-                      <ChangeDiff oldValue={h.changeItem.oldValue} newValue={h.changeItem.newValue} />
+                      {h.changeItem && <ChangeDiff oldValue={h.changeItem.oldValue} newValue={h.changeItem.newValue} />}
                       {h.comment && (
                         <p className="mt-2 flex items-start gap-1.5 text-[13px] text-muted">
                           <MessageSquare aria-hidden size={14} className="mt-[3px] shrink-0" /> {h.comment}

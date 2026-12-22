@@ -17,13 +17,15 @@ export type ChangeToStore = DetectedChange & { evidenceVerified: boolean };
 export class ComparisonRepository {
   constructor(private readonly db: PrismaClient) {}
 
-  findForOrg(orgId: string, comparisonId: string) {
-    return this.db.comparison.findFirst({
+  async findForOrg(orgId: string, comparisonId: string) {
+    const comparison = await this.db.comparison.findFirst({
       where: { id: comparisonId, orgId },
       include: {
         project: { select: { id: true, code: true, name: true } },
-        baseVersion: { select: versionSelect },
+        baseVersion: { select: { ...versionSelect, approvedContent: true } },
         targetVersion: { select: versionSelect },
+        // Only a revision without changes is decided as a whole.
+        decisions: { orderBy: { createdAt: 'asc' }, include: { reviewer: { select: { id: true, name: true } } } },
         changes: {
           orderBy: { createdAt: 'asc' },
           include: {
@@ -35,6 +37,10 @@ export class ComparisonRepository {
         },
       },
     });
+    if (!comparison) return null;
+    // Compare with the brief in force, so a change that was rejected before is found again if it comes back.
+    const { approvedContent, ...base } = comparison.baseVersion;
+    return { ...comparison, baseVersion: { ...base, content: approvedContent ?? base.content } };
   }
 
   /**
@@ -54,9 +60,9 @@ export class ComparisonRepository {
     return result.count === 1;
   }
 
-  markFailed(comparisonId: string, error: string) {
-    return this.db.comparison.update({
-      where: { id: comparisonId },
+  markFailed(orgId: string, comparisonId: string, error: string) {
+    return this.db.comparison.updateMany({
+      where: { id: comparisonId, orgId },
       data: { status: 'FAILED', lastError: error.slice(0, 500) },
     });
   }

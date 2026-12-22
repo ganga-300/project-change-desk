@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-0f2c47"></a>
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-1f4e79">
   <img alt="Node.js 22" src="https://img.shields.io/badge/node-22-2b6a3e">
-  <img alt="Tests: 45 passing" src="https://img.shields.io/badge/tests-45%20passing-2b6a3e">
+  <img alt="Tests: 53 passing" src="https://img.shields.io/badge/tests-53%20passing-2b6a3e">
   <a href="SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy-f2b33d"></a>
 </p>
 
@@ -138,12 +138,12 @@ Security is part of the design, not a layer on top. The full policy and how to r
 | Upload TXT or text-based PDF; store original content, version number, uploader, timestamp; never overwrite | `modules/documents/*` (`DocumentVersion.originalFile` and `content`) |
 | Structured AI change summary: old value, new value, evidence from both versions, department, suggested action; uncertain impacts labelled | `modules/ai/*`, `ChangeItem.certainty`, `ChangeItem.evidenceVerified` |
 | Pending-review screen; approve/reject with comment; decision history | `modules/reviews/*`, `web/src/pages/ComparisonPage.tsx`, `ReviewQueuePage.tsx` |
-| Only approved changes become current and visible in the feed | `ReviewRepository.decide` (finalises the version), `modules/feed/*` |
+| Only approved changes become current and visible in the feed | `ReviewRepository.decide` (finalises the version), `approvedText.ts` (keeps rejected changes out), `modules/feed/*` |
 | In-app alerts for affected departments after approval | `lib/eventBus.ts`, `modules/notifications/*` |
 | Invalid files, missing data, AI timeouts handled; pending state preserved; retry | `documentParser.ts`, `ComparisonService.run`, `POST /api/comparisons/:id/retry` |
 | Credentials in environment variables | `server/src/config/env.ts`, `.env.example` files |
 | Organisation name, branding and approval configuration; onboard Beta without copying code | `Organization.config`, `OrgConfigFactory`, `npm run org:onboard` |
-| At least one access-control test and one workflow or AI-parsing test | 45 tests, see [Tests](#8-tests) |
+| At least one access-control test and one workflow or AI-parsing test | 53 tests, see [Tests](#8-tests) |
 
 ### 2. Architecture
 
@@ -180,7 +180,7 @@ project-change-desk/
 │     ├─ lib/                   prisma singleton, errors, jwt, permissions, event bus
 │     ├─ middleware/            authenticate, authorize, validate, errorHandler
 │     ├─ modules/
-│     │  ├─ auth/  projects/  documents/  comparisons/  reviews/  feed/  notifications/
+│     │  ├─ auth/  projects/  documents/  comparisons/  reviews/  feed/  notifications/  materials/
 │     │  ├─ ai/                 provider interface, OpenAI adapter, prompt, response schema
 │     │  └─ organizations/      OrgConfigFactory, approval strategies
 │     └─ __tests__/             integration tests and helpers
@@ -189,7 +189,7 @@ project-change-desk/
 │     ├─ auth/                  session context, route guard
 │     ├─ layout/                app shell (branding, navigation, counts)
 │     ├─ components/            design-system components, change and evidence views
-│     ├─ pages/                 landing (public), login, dashboard, projects, project, comparison, review queue, feed, alerts
+│     ├─ pages/                 landing (public), login, dashboard, projects, project, comparison, review queue, feed, materials, alerts
 │     └─ lib/                   API client, types, formatting
 └─ render.yaml                  Render blueprint for the API
 ```
@@ -202,7 +202,7 @@ project-change-desk/
 | GET | `/api/auth/me` | signed in |
 | GET | `/api/projects`, `/api/projects/:projectId` | `project:read` |
 | POST | `/api/projects/:projectId/versions` (multipart `file`) | `document:upload` |
-| GET | `/api/projects/:projectId/versions/:versionId` (text), `/file` (original) | `project:read` |
+| GET | `/api/projects/:projectId/versions/:versionId` (text), `/file` (original) | `project:read`; a version in review or rejected also needs `review:read` |
 | GET | `/api/comparisons/:comparisonId` | `review:read` |
 | POST | `/api/comparisons/:comparisonId/retry` | `comparison:run` (rate-limited) |
 | POST | `/api/comparisons/:comparisonId/close` (revision with no changes) | `change:review` |
@@ -235,10 +235,10 @@ ChangeItem 1─* Notification (one per affected department) 1─* NotificationRe
 | `Organization` | `slug` (unique), `name`, `config` JSON (branding, approval strategy) |
 | `User` | `orgId`, `email` (unique), `passwordHash` (bcrypt), `role`, `department` |
 | `Project` | `orgId`, `code`, `name`, `currentVersionId` |
-| `DocumentVersion` | `orgId`, `projectId`, `versionNumber` (unique per project), `fileName`, `mimeType`, `sizeBytes`, `originalFile` (bytes), `content` (extracted text), `status`, `uploadedById`, `uploadedAt` |
+| `DocumentVersion` | `orgId`, `projectId`, `versionNumber` (unique per project), `fileName`, `mimeType`, `sizeBytes`, `originalFile` (bytes), `content` (extracted text), `approvedContent` (text in force after a mixed review), `status`, `uploadedById`, `uploadedAt` |
 | `Comparison` | `orgId`, `baseVersionId`, `targetVersionId`, `status`, `attempts`, `lastError`, `model`, `promptTokens`, `completionTokens`, `startedAt`, `completedAt` |
 | `ChangeItem` | `orgId`, `comparisonId`, `field`, `oldValue`, `newValue`, `oldEvidence`, `newEvidence`, `evidenceVerified`, `departments[]`, `suggestedAction`, `certainty`, `rationale`, `status` |
-| `ReviewDecision` | `orgId`, `changeItemId`, `reviewerId`, `decision`, `comment`, `createdAt` |
+| `ReviewDecision` | `orgId`, `changeItemId` or `comparisonId` (a revision without changes), `reviewerId`, `decision`, `comment`, `createdAt` |
 | `Notification` | `orgId`, `department`, `changeItemId`, `title`, `body` |
 | `Material` | `orgId`, `projectId`, `name`, `type`, `department`, `url`, `facts[]`, `archivedAt` |
 | `MaterialFlag` | `materialId` and `changeItemId` (unique), `dueAt`, `resolvedAt`, `resolvedById` |
@@ -246,7 +246,7 @@ ChangeItem 1─* Notification (one per affected department) 1─* NotificationRe
 
 `orgId` is stored on every tenant-owned table and indexed, so every query filters by tenant directly.
 
-**Version lifecycle:** the first upload is the `BASELINE` and becomes current. Later uploads are `PENDING_REVIEW`, with a `Comparison` against the current version. When the last change of a revision is decided: if any change was approved, the revision becomes `APPROVED` and current; if all were rejected, it becomes `REJECTED` and the previous version stays current. Only one revision per project can be in review at a time.
+**Version lifecycle:** the first upload is the `BASELINE` and becomes current. Later uploads are `PENDING_REVIEW`, with a `Comparison` against the current version. When the last change of a revision is decided: if any change was approved, the revision becomes `APPROVED` and current, and any rejected change is put back to its previous wording in `approvedContent`, which Marketing reads and the next version is compared with; if all were rejected, it becomes `REJECTED` and the previous version stays current. Only one revision per project can be in review at a time.
 
 ### 4. Design patterns
 
@@ -344,10 +344,10 @@ npm run dev:web                   # web on http://localhost:5173 (proxies /api t
 npm test
 ```
 
-- **Unit tests** (no database or network): AI response parsing and validation, evidence verification, organisation config and both approval strategies, the role permission matrix.
+- **Unit tests** (no database or network): AI response parsing and validation, evidence verification, the approved text after a mixed review, organisation config and both approval strategies, the role permission matrix.
 - **Integration tests** (`server/src/__tests__/api.integration.test.ts`): the real Express app and Prisma against the database in `DATABASE_URL`, with a fake AI provider (no key, no cost). Each run creates two throwaway organisations and deletes them afterwards.
 
-**Last run:** `Test Files 6 passed (6), Tests 45 passed (45)`.
+**Last run:** `Test Files 7 passed (7), Tests 53 passed (53)`.
 
 | Area | Covered |
 |---|---|
@@ -355,7 +355,7 @@ npm test
 | Access control and tenant isolation | only own projects listed; another organisation's project by URL is 404; Marketing or Reviewer upload is 403; Designer or Marketing approval is 403; another organisation's reviewer approval is 404; feed and alerts empty for the other organisation |
 | Upload and versions | `.docx`, empty file and fake PDF rejected; V1 becomes the baseline; second upload blocked while one is in review |
 | AI failure and retry | timeout marks the comparison failed and keeps the version in review; Marketing retry 403; retry completes with verified evidence |
-| Workflow | standard and strict approval policies; version current only after the last decision; re-deciding is 409; only approved changes in the feed; department alerts; decision history |
+| Workflow | standard and strict approval policies; version current only after the last decision; re-deciding is 409; only approved changes in the feed; rejected changes kept out of the brief in force; Marketing cannot open a version in review; two simultaneous last decisions; department alerts; decision history, including revisions without changes |
 | Outdated materials | only Marketing manages; other organisations get 404; unsafe links rejected; only materials stating the approved fact are flagged; rejected changes flag nothing; a change approved meanwhile stays open |
 | AI parsing | valid and fenced JSON accepted; malformed JSON, missing fields and unknown departments rejected; non-changes dropped |
 
@@ -392,6 +392,7 @@ ONBOARD_USER_PASSWORD='<initial password>' npm run org:onboard -- \
 - Beta's version 1 is a seed import, because the brief defines no Beta designer.
 
 **Limitations**
+- The approved text is built by putting each rejected value back where the AI quoted it. If that place is not certain, the text keeps the new wording and ends with a "Not approved" line naming the value that still applies.
 - The AI runs inside the upload request (typically 5 to 20 seconds); a job queue would be better at scale.
 - Materials are matched to changes by fact name, ignoring case and small wording differences. A fact renamed completely in the brief is not matched. A material added after a change was approved is assumed to be up to date.
 - Alerts and material flags are created after the approval commits; a transactional outbox would guarantee delivery.
@@ -404,8 +405,6 @@ ONBOARD_USER_PASSWORD='<initial password>' npm run org:onboard -- \
 
 **Before an enterprise release:** SSO, refresh tokens with revocation, audit log export, row-level security, a background job queue with per-organisation quotas, monitoring and error tracking, object storage with virus scanning, and end-to-end tests in CI.
 
-**Time spent:** _to be filled in by the candidate._
-
 ### 12. AI usage disclosure
 
 - **Development:** built with the help of an AI coding assistant (Claude Code, Anthropic) for scaffolding, implementation, tests and documentation, under my direction and review. I can explain and modify every part of it.
@@ -415,7 +414,7 @@ ONBOARD_USER_PASSWORD='<initial password>' npm run org:onboard -- \
 
 **Server:** `express` 5, `cors`, `helmet`, `express-rate-limit`, `dotenv`, `zod` 4, `@prisma/client` and `prisma` 6, `bcryptjs`, `jsonwebtoken`, `multer` 2, `openai`, `pdf-parse` 2. Development: `typescript`, `tsx`, `vitest`, `supertest`, `@types/*`.
 
-**Web:** `react` 19, `react-dom`, `react-router` 7, `@fontsource-variable/hanken-grotesk` (self-hosted font), `tailwindcss` 4 with `@tailwindcss/vite`, `vite`, `@vitejs/plugin-react`, `typescript`.
+**Web:** `react` 19, `react-dom`, `react-router` 7, `@fontsource-variable/hanken-grotesk` (self-hosted font), `lucide-react` (icons), `tailwindcss` 4 with `@tailwindcss/vite`, `vite`, `@vitejs/plugin-react`, `typescript`.
 
 **Services:** Neon, Render, Vercel, Groq.
 

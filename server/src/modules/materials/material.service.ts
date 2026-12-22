@@ -30,11 +30,11 @@ export class MaterialService {
     });
   }
 
-  /** Names a user can pick from: facts in the current brief plus every fact changed so far. */
+  /** Names a user can pick from: facts in the current brief plus every approved change so far. */
   async suggestFacts(orgId: string, projectId: string) {
     const project = await this.repo.findProject(orgId, projectId);
     if (!project) throw AppError.notFound('Project not found');
-    return uniqueFacts([...factNamesIn(project.currentVersion?.content ?? ''), ...project.changes.map((c) => c.field)]);
+    return uniqueFacts([...factNamesIn(project.currentVersion?.approvedContent ?? project.currentVersion?.content ?? ''), ...project.changes.map((c) => c.field)]);
   }
 
   async create(auth: AuthContext, input: NewMaterial) {

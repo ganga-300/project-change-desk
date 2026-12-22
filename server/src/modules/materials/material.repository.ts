@@ -38,8 +38,8 @@ export class MaterialRepository {
       where: { id: projectId, orgId },
       select: {
         id: true,
-        currentVersion: { select: { content: true } },
-        changes: { select: { field: true }, orderBy: { createdAt: 'desc' }, take: 200 },
+        currentVersion: { select: { content: true, approvedContent: true } },
+        changes: { where: { status: 'APPROVED' }, select: { field: true }, orderBy: { createdAt: 'desc' }, take: 200 },
       },
     });
   }

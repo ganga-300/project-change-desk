@@ -11,13 +11,11 @@ export class DocumentController {
   };
 
   getVersion = async (req: Request, res: Response) => {
-    const { orgId } = getAuth(req);
-    res.json(await this.service.getVersion(orgId, String(req.params.projectId), String(req.params.versionId)));
+    res.json(await this.service.getVersion(getAuth(req), String(req.params.projectId), String(req.params.versionId)));
   };
 
   download = async (req: Request, res: Response) => {
-    const { orgId } = getAuth(req);
-    const file = await this.service.getVersionFile(orgId, String(req.params.projectId), String(req.params.versionId));
+    const file = await this.service.getVersionFile(getAuth(req), String(req.params.projectId), String(req.params.versionId));
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.fileName)}"`);
     res.send(Buffer.from(file.originalFile));

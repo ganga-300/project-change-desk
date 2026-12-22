@@ -1,5 +1,6 @@
 import type { Decision, PrismaClient } from '@prisma/client';
 import { AppError } from '../../lib/errors';
+import { approvedText } from './approvedText';
 
 export class ReviewRepository {
   constructor(private readonly db: PrismaClient) {}
@@ -27,7 +28,10 @@ export class ReviewRepository {
    * version. All in one transaction:
    *  - the conditional update (status must still be PENDING) makes double-approval impossible,
    *    even with two reviewers clicking at the same time;
-   *  - the version becomes the project's current version only if at least one change was approved.
+   *  - the lock on the version makes decisions of one revision run one after another, so exactly one
+   *    of them is the last and finalises it;
+   *  - the version becomes the project's current version only if at least one change was approved,
+   *    and rejected changes are kept out of the brief in force (approvedContent).
    */
   decide(args: {
     orgId: string;
@@ -40,6 +44,8 @@ export class ReviewRepository {
     comment: string | null;
   }) {
     return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "DocumentVersion" WHERE id = ${args.targetVersionId} AND "orgId" = ${args.orgId} FOR UPDATE`;
+
       const updated = await tx.changeItem.updateMany({
         where: { id: args.changeId, orgId: args.orgId, status: 'PENDING' },
         data: { status: args.decision, decidedAt: new Date() },
@@ -56,18 +62,50 @@ export class ReviewRepository {
         },
       });
 
-      const stillPending = await tx.changeItem.count({ where: { comparisonId: args.comparisonId, status: 'PENDING' } });
+      const changes = await tx.changeItem.findMany({ where: { orgId: args.orgId, comparisonId: args.comparisonId } });
+      const stillPending = changes.filter((c) => c.status === 'PENDING').length;
       if (stillPending > 0) return { versionStatus: 'PENDING_REVIEW' as const, remaining: stillPending };
 
-      const approved = await tx.changeItem.count({ where: { comparisonId: args.comparisonId, status: 'APPROVED' } });
-      const versionStatus = await finaliseVersion(tx, args.projectId, args.targetVersionId, approved > 0);
+      const approved = changes.filter((c) => c.status === 'APPROVED');
+      const rejected = changes.filter((c) => c.status === 'REJECTED');
+      if (approved.length > 0 && rejected.length > 0) {
+        const version = await tx.documentVersion.findFirstOrThrow({
+          where: { id: args.targetVersionId, orgId: args.orgId },
+          select: { content: true },
+        });
+        await tx.documentVersion.update({
+          where: { id: args.targetVersionId },
+          data: { approvedContent: approvedText(version.content, rejected, approved) },
+        });
+      }
+      const versionStatus = await finaliseVersion(tx, args, approved.length > 0);
       return { versionStatus, remaining: 0 };
     });
   }
 
   /** For a completed comparison that found no changes: the reviewer accepts or rejects the revision as a whole. */
-  closeWithoutChanges(projectId: string, targetVersionId: string, accept: boolean) {
-    return this.db.$transaction((tx) => finaliseVersion(tx, projectId, targetVersionId, accept));
+  closeWithoutChanges(args: {
+    orgId: string;
+    comparisonId: string;
+    projectId: string;
+    targetVersionId: string;
+    reviewerId: string;
+    decision: Decision;
+    comment: string | null;
+  }) {
+    return this.db.$transaction(async (tx) => {
+      const versionStatus = await finaliseVersion(tx, args, args.decision === 'APPROVED');
+      await tx.reviewDecision.create({
+        data: {
+          orgId: args.orgId,
+          comparisonId: args.comparisonId,
+          reviewerId: args.reviewerId,
+          decision: args.decision,
+          comment: args.comment,
+        },
+      });
+      return versionStatus;
+    });
   }
 
   queue(orgId: string) {
@@ -105,6 +143,13 @@ export class ReviewRepository {
             project: { select: { id: true, code: true, name: true } },
           },
         },
+        comparison: {
+          select: {
+            id: true,
+            project: { select: { id: true, code: true, name: true } },
+            targetVersion: { select: { versionNumber: true } },
+          },
+        },
       },
     });
   }
@@ -112,13 +157,13 @@ export class ReviewRepository {
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
 
-async function finaliseVersion(tx: Tx, projectId: string, versionId: string, accept: boolean) {
+async function finaliseVersion(tx: Tx, args: { orgId: string; projectId: string; targetVersionId: string }, accept: boolean) {
   // Guard: only a version still under review can be finalised.
   const res = await tx.documentVersion.updateMany({
-    where: { id: versionId, status: 'PENDING_REVIEW' },
+    where: { id: args.targetVersionId, orgId: args.orgId, status: 'PENDING_REVIEW' },
     data: { status: accept ? 'APPROVED' : 'REJECTED' },
   });
   if (res.count !== 1) throw AppError.conflict('This revision has already been finalised');
-  if (accept) await tx.project.update({ where: { id: projectId }, data: { currentVersionId: versionId } });
+  if (accept) await tx.project.update({ where: { id: args.projectId }, data: { currentVersionId: args.targetVersionId } });
   return accept ? ('APPROVED' as const) : ('REJECTED' as const);
 }

@@ -29,14 +29,14 @@ export class DocumentRepository {
   findVersion(orgId: string, projectId: string, versionId: string) {
     return this.db.documentVersion.findFirst({
       where: { id: versionId, orgId, projectId },
-      select: { ...versionSummarySelect, content: true },
+      select: { ...versionSummarySelect, content: true, approvedContent: true },
     });
   }
 
   findVersionFile(orgId: string, projectId: string, versionId: string) {
     return this.db.documentVersion.findFirst({
       where: { id: versionId, orgId, projectId },
-      select: { fileName: true, mimeType: true, originalFile: true },
+      select: { fileName: true, mimeType: true, originalFile: true, status: true, approvedContent: true },
     });
   }
 
