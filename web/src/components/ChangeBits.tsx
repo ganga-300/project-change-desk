@@ -1,5 +1,4 @@
-import { departmentLabel } from '../lib/format';
-import type { Certainty, Department } from '../lib/types';
+import type { Certainty } from '../lib/types';
 import { Badge } from './ui';
 
 /** Old value struck through, new value underlined: the revision-mark convention used on drawings. */
@@ -25,10 +24,6 @@ export function ChangeValue({ oldValue, newValue }: { oldValue: string | null; n
   );
 }
 
-export function DepartmentList({ departments }: { departments: Department[] }) {
-  return <span className="text-[13px]">{departments.map((d) => departmentLabel[d]).join(', ')}</span>;
-}
-
 export function CertaintyBadge({ certainty, rationale }: { certainty: Certainty; rationale: string | null }) {
   return certainty === 'INFERRED' ? (
     <Badge tone="inferred" title={rationale ?? undefined}>
@@ -36,15 +31,5 @@ export function CertaintyBadge({ certainty, rationale }: { certainty: Certainty;
     </Badge>
   ) : (
     <Badge tone="neutral">Stated in brief</Badge>
-  );
-}
-
-export function EvidenceBadge({ verified }: { verified: boolean }) {
-  return verified ? (
-    <Badge tone="approved">Evidence found in both versions</Badge>
-  ) : (
-    <Badge tone="rejected" title="The quoted text could not be found in the stored documents. Check the documents before approving.">
-      Evidence not found, check manually
-    </Badge>
   );
 }

@@ -52,6 +52,9 @@ A real-estate developer runs several companies (organisations). Their design tea
 
 <table>
   <tr>
+    <td colspan="2"><img src="docs/screenshots/dashboard.jpg" alt="Overview page: next step, key figures, recently approved changes, projects and alerts"><br><sub><b>Overview.</b> Starts with the next thing to do for the signed-in role. The sidebar takes the organisation's colour.</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/review-screen.jpg" alt="Review screen: three changes with evidence quoted from both versions"><br><sub><b>Review screen.</b> Every change with its quotes from both versions.</sub></td>
     <td width="50%"><img src="docs/screenshots/evidence.jpg" alt="Evidence highlighted in version 1 and version 2"><br><sub><b>Evidence.</b> Quotes are verified word for word against the stored files.</sub></td>
   </tr>

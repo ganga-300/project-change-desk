@@ -1,94 +1,71 @@
-import { useNavigate } from 'react-router';
+import { FileText, FolderKanban, Layers } from 'lucide-react';
+import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
+import { Async, IconTile, When } from '../components/app';
 import { VersionStatusBadge } from '../components/StatusBadges';
-import { Badge, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '../components/ui';
-import { formatDateTime } from '../lib/format';
+import { Badge, EmptyState, PageHeader } from '../components/ui';
 import type { ProjectListItem } from '../lib/types';
 import { useApi } from '../lib/useApi';
 
 export function ProjectsPage() {
   const { session } = useAuth();
-  const navigate = useNavigate();
-  const { data, error, loading, reload } = useApi<ProjectListItem[]>('/projects');
+  const projects = useApi<ProjectListItem[]>('/projects');
 
   return (
     <>
-      <PageHeader
-        title="Projects"
-        description={`Project briefs for ${session?.organization.branding.displayName}. The current version is the latest approved brief.`}
-      />
-      {loading && !data ? (
-        <LoadingBlock label="Loading projects" />
-      ) : error ? (
-        <ErrorBlock error={error} onRetry={reload} />
-      ) : !data?.length ? (
-        <EmptyState title="No projects yet">Projects are created when an organisation is onboarded.</EmptyState>
-      ) : (
-        <div className="panel overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Project</th>
-                <th>Current version</th>
-                <th>Uploaded</th>
-                <th className="text-right">Versions</th>
-                <th>Review</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((p) => (
-                <tr
-                  key={p.id}
-                  className="is-link cursor-pointer"
-                  onClick={() => navigate(`/projects/${p.id}`)}
-                >
-                  <td>
-                    <a
-                      href={`/projects/${p.id}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        navigate(`/projects/${p.id}`);
-                      }}
-                      className="font-medium hover:underline"
-                    >
-                      {p.name}
-                    </a>
-                    <span className="block text-[12px] text-muted">{p.code}</span>
-                  </td>
-                  <td>
-                    {p.currentVersion ? (
-                      <span className="flex items-center gap-2">
-                        Version {p.currentVersion.versionNumber}
-                        <VersionStatusBadge status={p.currentVersion.status} />
-                      </span>
-                    ) : (
-                      <span className="text-muted">No brief uploaded</span>
-                    )}
-                  </td>
-                  <td className="text-muted">
+      <PageHeader title="Projects" description={`Project briefs for ${session?.organization.branding.displayName}. The current version is the latest approved one.`} />
+      <Async
+        state={projects}
+        label="Loading projects"
+        empty={(p) =>
+          !p.length && (
+            <div className="panel">
+              <EmptyState icon={FolderKanban} title="No projects yet">
+                Projects are created when an organisation is set up.
+              </EmptyState>
+            </div>
+          )
+        }
+      >
+        {(list) => (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {list.map((p) => (
+              <li key={p.id}>
+                <Link to={`/projects/${p.id}`} className="panel app-link flex h-full flex-col p-5">
+                  <span className="flex items-start gap-3">
+                    <IconTile icon={FolderKanban} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[16px] font-semibold">{p.name}</span>
+                      <span className="block text-[13px] text-muted">{p.code}</span>
+                    </span>
+                    {p.pendingChangeCount > 0 && <Badge tone="pending">{p.pendingChangeCount} awaiting</Badge>}
+                  </span>
+                  <span className="mt-5 flex flex-1 flex-wrap items-center gap-2 text-[13px]">
+                    <FileText aria-hidden size={15} className="text-muted" />
                     {p.currentVersion ? (
                       <>
-                        {formatDateTime(p.currentVersion.uploadedAt)}
-                        <span className="block text-[12px]">{p.currentVersion.uploadedBy?.name ?? 'Seed import'}</span>
+                        Version {p.currentVersion.versionNumber} <VersionStatusBadge status={p.currentVersion.status} />
                       </>
                     ) : (
-                      'Not yet'
+                      <span className="text-muted">No brief uploaded yet</span>
                     )}
-                  </td>
-                  <td className="text-right">{p.versionCount}</td>
-                  <td>
-                    {p.pendingChangeCount > 0 ? (
-                      <Badge tone="pending">{p.pendingChangeCount} awaiting decision</Badge>
-                    ) : (
-                      <span className="text-muted">Nothing pending</span>
+                  </span>
+                  <span className="mt-4 flex items-center justify-between gap-3 border-t border-line-soft pt-3 text-[12px] text-muted">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Layers aria-hidden size={14} /> {p.versionCount} {p.versionCount === 1 ? 'version' : 'versions'}
+                    </span>
+                    {p.currentVersion && (
+                      <span>
+                        Uploaded <When iso={p.currentVersion.uploadedAt} />
+                      </span>
                     )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Async>
     </>
   );
 }
